@@ -1,0 +1,56 @@
+# Claude review: every PR gets one Claude review when it is opened, reopened or marked
+# ready, and another whenever a maintainer comments `@claude review`
+# (Platform-Standards/process/code-review.md).
+#
+# Copy to .github/workflows/claude-review.yml as is: nothing to fill in. Claude signs in
+# with the owner's subscription token (no API fees), one token for every repo, read from
+# ORGANIZATION-pr-ci through the org secret OP_SA_PR_CI; until it exists the job warns
+# and skips. Repo-specific rules go in REVIEW.md at the repo root, read from
+# the base branch.
+#
+# To re-review on every push instead, add `synchronize` to the pull_request types. It
+# costs one review per push.
+
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+# Concurrency is settled before the job's `if:`, so every PR comment would join the group
+# and cancel a running review, then skip. Only real triggers share the PR's group; any
+# other comment gets a group of its own run and cancels nothing.
+concurrency:
+  group: >-
+    claude-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{
+    (github.event_name == 'pull_request' || startsWith(github.event.comment.body, '@claude review'))
+    && 'review' || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Automatic: same-repo, non-draft PRs (forks get no secrets).
+    # On request: a top-level PR comment starting `@claude review` (case-insensitive)
+    # from someone with write access.
+    if: >-
+      (github.event_name == 'pull_request'
+        && !github.event.pull_request.draft
+        && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.issue.state == 'open'
+        && startsWith(github.event.comment.body, '@claude review')
+        && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: CodeLifter-Platform/Platform-Standards/actions/claude-review@main
+        with:
+          op-token: ${{ secrets.OP_SA_PR_CI }}
