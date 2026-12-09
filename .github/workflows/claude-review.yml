@@ -24,8 +24,14 @@ permissions:
   pull-requests: write
   issues: write
 
+# Concurrency is settled before the job's `if:`, so every PR comment would join the group
+# and cancel a running review, then skip. Only real triggers share the PR's group; any
+# other comment gets a group of its own run and cancels nothing.
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    claude-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{
+    (github.event_name == 'pull_request' || startsWith(github.event.comment.body, '@claude review'))
+    && 'review' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
