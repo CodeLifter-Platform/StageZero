@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Button, Sidebar } from '../ui';
+import { Button, SettingsButton, Sidebar } from '../ui';
 import { IpChip } from './IpChip';
 import { ThemeToggle } from './ThemeToggle';
 import { useSession } from './session';
@@ -11,14 +11,14 @@ export const NAV = [
   { id: '/', label: 'Home', icon: '⌂' },
   { id: '/ip-monitor', label: 'IP Monitor', icon: '◎' },
   { id: '/dns-config', label: 'DNS Configuration', icon: '⇄' },
-  { id: '/tunnel-settings', label: 'Tunnel Setup', icon: '⚙' },
+  { id: '/tunnel-settings', label: 'Tunnel Setup', icon: '∩' },
   { id: '/tunnel-routes', label: 'Tunnel Routes', icon: '⑂' },
   { id: '/storage', label: 'Storage', icon: '▣' },
 ];
 
 /**
  * Which nav item a path belongs to: /tunnel-routes/edit/3 is under Tunnel Routes. A page
- * outside the nav (Settings, opened from the email) highlights nothing.
+ * outside the nav (Settings, opened from the gear) highlights nothing.
  */
 export function navFor(pathname: string): string {
   if (pathname === '/') return '/';
@@ -30,7 +30,7 @@ function readCollapsed(): boolean {
   try { return localStorage.getItem(SIDEBAR_KEY) === 'collapsed'; } catch { return false; }
 }
 
-/** The signed-in frame: navigation, the public IP, the theme toggle and the account. */
+/** The signed-in frame: navigation, the public IP, the theme toggle, the account and the settings gear. */
 export function Shell({ children }: { children: ReactNode }) {
   const { info, signOut } = useSession();
   const location = useLocation();
@@ -57,13 +57,11 @@ export function Shell({ children }: { children: ReactNode }) {
           <IpChip />
           <span className="sz-spacer" />
           <ThemeToggle />
-          {/* The account menu: the email opens Settings (the Cloudflare token lives there). */}
-          <Button variant="ghost" size="sm" title="Settings" aria-label={`Settings for ${info?.user?.email ?? 'your account'}`}
-            aria-current={location.pathname === '/settings' ? 'page' : undefined}
-            onClick={() => navigate('/settings')}>
-            {info?.user?.email}
-          </Button>
+          <span className="sz-topbar-user" title="Signed in as">{info?.user?.email}</span>
           <Button variant="ghost" size="sm" onClick={async () => { await signOut(); navigate('/login'); }}>Sign out</Button>
+          {/* The one way into Settings (the Cloudflare token lives there): far right of the header. */}
+          <SettingsButton size="sm" tooltipSide="bottom" selected={location.pathname === '/settings'}
+            onClick={() => navigate('/settings')} />
         </header>
         <main className="sz-content">{children}</main>
       </div>

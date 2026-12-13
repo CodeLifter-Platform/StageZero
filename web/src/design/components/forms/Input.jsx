@@ -11,6 +11,7 @@ export function Input({ label, hint, error, style, id, ...rest }) {
       aria-describedby={msgId}
       style={{
         width: '100%',
+        boxSizing: 'border-box',
         padding: 'var(--cl-ctrl-py) 14px',
         background: 'var(--cl-bg)',
         border: `1px solid ${error ? 'var(--cl-danger)' : 'var(--cl-border-strong)'}`,
