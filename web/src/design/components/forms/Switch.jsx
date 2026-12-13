@@ -1,7 +1,7 @@
 import React from 'react';
 
 /** Controlled toggle switch. Track fills purple when on. */
-export function Switch({ checked = false, onChange, disabled = false, style }) {
+export function Switch({ checked = false, onChange, disabled = false, style, ...rest }) {
   return (
     <button
       type="button"
@@ -25,6 +25,7 @@ export function Switch({ checked = false, onChange, disabled = false, style }) {
         transition: 'background var(--cl-dur-fast) var(--cl-ease)',
         ...style,
       }}
+      {...rest}
     >
       <span style={{ width: 21, height: 21, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.4)' }} />
     </button>

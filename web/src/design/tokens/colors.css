@@ -86,7 +86,8 @@
 
   --cl-grid: rgba(255, 255, 255, 0.04);
 
-  /* ---- Per-app accent marks (brand-fixed; identical in dark & light) ----
+  /* ---- Per-app accent marks (brand-fixed; identical in dark & light except where the
+     light block overrides a pair, as HashMark's -btn/-on) ----
      `-2` is the brighter glyph tone used inside app-icon tiles.
      `-btn` / `-on` are the AA-safe pairing for solid buttons and filled
      chips: the raw accent is tuned for glyphs and glow, not for carrying
@@ -99,7 +100,7 @@
   --cl-app-specter:    #4f7cff;   --cl-app-specter-2:    #a9c0ff;
   --cl-app-specter-btn: #3a63e0;  --cl-app-specter-on:   #ffffff;
 
-  /* Singular — royal purple, the platform hue (shares CodeLifter's brand color) */
+  /* LagrangePoint (was Singular; its tokens keep the old name) — royal purple, the platform hue (shares CodeLifter's brand color) */
   --cl-app-singular:   #7c3aed;   --cl-app-singular-2:   #cbb3f8;
   --cl-app-singular-btn: #6d28d9; --cl-app-singular-on:  #ffffff;
 
@@ -130,6 +131,18 @@
   --cl-app-sshiny:     #f5b301;   --cl-app-sshiny-2:     #ffe08a;
   --cl-app-sshiny-btn: #f5b301;   --cl-app-sshiny-on:    #1c1a17;
 
+  /* HashMark — neon blue hash with a hot-pink commit node, both taken from its icon
+     master (locked 2026-11-30, Platform-Standards design/app-accents.md). White label
+     text is 3.39:1 on the blue, so on dark the fill carries INK like SSHiny: `-on` is
+     #1c1a17 (5.12:1). It is the one app whose button pair changes with the theme: on
+     light the fill is the icon's deep blue #0b4fd6 under white (6.77:1), see below.
+     `-node` is a second MARK colour for marks and highlights only: it sits beside
+     Conflagration's crimson and --cl-danger, so it never carries state or fills a
+     control. Native ports: `.clAccent(Cl.appHashmarkBtn, on: Cl.appHashmarkOn)`. */
+  --cl-app-hashmark:     #1f8bff;   --cl-app-hashmark-2:     #6fc3ff;
+  --cl-app-hashmark-btn: #1f8bff;   --cl-app-hashmark-on:    #1c1a17;
+  --cl-app-hashmark-node: #ff2e93;
+
   /* Text step for app accents. Neither the raw accent nor the button fill is
      readable on both canvases (e.g. #4f7cff = 3.5:1 on the dark surface and
      3.7:1 on white; #3a63e0 = 5.2:1 on white), so the text step is theme-aware:
@@ -147,6 +160,11 @@
   --cl-app-conflagration-text: #ff6e96;
   /* Gold reads as text on dark as-is (8.0:1 on --cl-bg). */
   --cl-app-sshiny-text: var(--cl-app-sshiny);
+  /* Blue #1f8bff is 4.38:1 on --cl-bg, just under AA, so HashMark text is the icon's
+     lit blue (7.72:1 on --cl-bg, 6.80:1 on --cl-surface). The node's text step is its
+     lit pink (6.17:1 on --cl-bg, 5.43:1 on --cl-surface). */
+  --cl-app-hashmark-text: var(--cl-app-hashmark-2);
+  --cl-app-hashmark-node-text: #ff7ab8;
 }
 
 /* ---- Light: crisp, cool-neutral canvas ---- */
@@ -197,4 +215,12 @@
   /* Gold is 1.7:1 on a light canvas; the text step darkens to #876000
      (5.3:1 on #f6f7fb, 5.2:1 on the warm #f6f4ee). */
   --cl-app-sshiny-text: #876000;
+  /* HashMark's light accent is the icon's deep blue, as fill AND text: 6.32:1 on
+     #f6f7fb, 6.15:1 on the warm #f6f4ee, 6.77:1 under white button text. No pink stop
+     in the icon passes on light, so the node text step is derived: #b0105f (6.36:1 on
+     #f6f7fb, 6.19:1 on #f6f4ee). */
+  --cl-app-hashmark-btn:  #0b4fd6;
+  --cl-app-hashmark-on:   #ffffff;
+  --cl-app-hashmark-text: #0b4fd6;
+  --cl-app-hashmark-node-text: #b0105f;
 }

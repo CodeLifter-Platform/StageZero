@@ -18,6 +18,7 @@ export { Toast } from './design/components/feedback/Toast';
 export { Tabs } from './design/components/navigation/Tabs';
 export { Sidebar } from './design/components/navigation/Sidebar';
 export { Menu } from './design/components/navigation/Menu';
+export { SettingsButton } from './design/components/navigation/SettingsButton';
 export type { MenuItem } from './design/components/navigation/Menu';
 export { ProgressBar } from './design/components/progress/ProgressBar';
 export { FileDrop, describeRejections, formatBytes } from './design/components/forms/FileDrop';

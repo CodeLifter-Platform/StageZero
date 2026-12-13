@@ -49,7 +49,9 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
   browser as server-sent events (first event: the IP as it stands), which the top-bar chip
   and the IP Monitor page listen to (no polling). UI: **IP Monitor** (history) and **DNS Configuration**, whose **Add a zone** card lists the zones the saved token can manage and adds any of them as a provider in one click. A check with no usable token saved is skipped with a warning in the log.
 - **One Cloudflare API token, on Settings** (`Services/Cloudflare/`, `Api/SettingsEndpoints.cs`,
-  `web/src/pages/settings/`). The signed-in email in the top bar opens **Settings**, where the
+  `web/src/pages/settings/`). The settings gear at the far right of the top bar (the design
+  system's `SettingsButton`, automation id `nav-settings`, selected while `/settings` shows; the
+  one gear in the app) opens **Settings**, where the
   operator adds, checks, replaces and removes the single token every feature uses — DNS,
   the tunnel and Access — kept in the single-row `CloudflareCredentials` table with its
   account. The page always shows the seven permissions it needs (Account → Cloudflare Tunnel,
@@ -159,7 +161,8 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
   the IP). Only `/api/auth/*` and `/healthz` are open, and `GET /api/auth/session` says
   only whether setup is needed and who is signed in. Every non-GET API call must carry
   `X-Requested-With: StageZero` (`Api/ApiPipeline.cs`), which a cross-site form can't send.
-- **The chrome needs a sign-in.** The public-IP chip and the sidebar render only inside the
+- **The chrome needs a sign-in.** The public-IP chip, the sidebar and the signed-in top bar
+  (theme toggle, the email as plain identity text, Sign out, then the settings gear) render only inside the
   signed-in shell; the sign-in, setup and reset pages get a bare top bar (title and theme
   toggle), and never request the IP (tested).
 - **Theme.** CodeLifter design system: dark (canonical ink) and light (warm paper) themes,

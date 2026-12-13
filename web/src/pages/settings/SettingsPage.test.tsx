@@ -47,15 +47,26 @@ function signedIn(initial: CloudflareCredential) {
 }
 
 describe('the settings page', () => {
-  it('opens from the email in the top bar', async () => {
+  it('opens from the gear at the far right of the top bar, which is selected while Settings shows', async () => {
     signedIn(none);
     server.use(http.get('/api/dns/providers', () => HttpResponse.json([])));
     renderApp('/dns-config');
 
-    await userEvent.click(await screen.findByRole('button', { name: /owner@example\.com/ }));
+    const gear = await screen.findByTestId('nav-settings');
+    expect(gear).toHaveAccessibleName('Settings');
+    expect(gear).not.toHaveAttribute('aria-current');
+    // The last control in the header, and the only way in: the email is identity text, not a button.
+    const header = gear.closest('header');
+    expect([...(header?.querySelectorAll('button, a') ?? [])].at(-1)).toBe(gear);
+    expect(screen.queryByRole('button', { name: /owner@example\.com/ })).not.toBeInTheDocument();
+    expect(screen.getByText('owner@example.com')).toBeInTheDocument();
+
+    await userEvent.click(gear);
 
     expect(screen.getByTestId('location').textContent).toBe('/settings');
     expect(await screen.findByRole('heading', { name: 'Cloudflare API token' })).toBeInTheDocument();
+    expect(screen.getByTestId('nav-settings')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByTestId('nav-settings')).toHaveLength(1);
   });
 
   it('shows every permission the one token needs before any token is saved', async () => {

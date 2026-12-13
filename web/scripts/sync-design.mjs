@@ -21,8 +21,8 @@ const COMPONENTS = [
   'forms/Button', 'forms/Input', 'forms/Select', 'forms/Checkbox', 'forms/Switch',
   'forms/Textarea', 'forms/Segmented', 'forms/FileDrop',
   'data/Card', 'data/Badge', 'data/StatusDot', 'data/Tag', 'data/DataTable', 'data/FileBrowser',
-  'feedback/Dialog', 'feedback/Toast',
-  'navigation/Tabs', 'navigation/Sidebar', 'navigation/Menu',
+  'feedback/Dialog', 'feedback/Toast', 'feedback/Tooltip',
+  'navigation/Tabs', 'navigation/Sidebar', 'navigation/Menu', 'navigation/SettingsButton',
   'progress/ProgressBar',
 ];
 const TOKENS = ['colors', 'typography', 'spacing', 'effects'];

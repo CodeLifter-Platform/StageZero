@@ -1,9 +1,10 @@
 import React from 'react';
+import { Tooltip } from '../feedback/Tooltip';
 
 /**
  * Sidebar — app navigation. Grouped sections, one level of nesting, counts,
  * a filter box and a footer slot. Collapses to a 60px icon rail; in the rail,
- * labels become tooltips and nested items are reached through their parent.
+ * labels become Tooltips and nested items are reached through their parent.
  */
 export function Sidebar({
   sections = [],
@@ -37,9 +38,10 @@ export function Sidebar({
     const childActive = hasKids && i.children.some((c) => c.id === value);
     return (
       <React.Fragment key={i.id}>
+        <Tooltip label={i.label} side="right" block disabled={!collapsed}>
         <button
           type="button"
-          title={collapsed ? i.label : undefined}
+          aria-label={collapsed ? i.label : undefined}
           aria-current={on ? 'page' : undefined}
           aria-expanded={hasKids && !collapsed ? expanded : undefined}
           onClick={() => {
@@ -71,6 +73,7 @@ export function Sidebar({
             <span aria-hidden="true" style={{ fontSize: '0.6rem', transition: 'transform var(--cl-dur-fast) var(--cl-ease)', transform: expanded ? 'rotate(90deg)' : 'none' }}>{'\u25b6'}</span>
           ) : null}
         </button>
+        </Tooltip>
         {hasKids && expanded && !collapsed ? i.children.map((c) => row(c, 1)) : null}
       </React.Fragment>
     );
@@ -85,10 +88,12 @@ export function Sidebar({
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: collapsed ? '14px 0' : '14px 14px 10px', justifyContent: collapsed ? 'center' : 'space-between' }}>
         {collapsed ? null : header}
         {onToggleCollapsed ? (
-          <button type="button" onClick={onToggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            style={{ border: '1px solid var(--cl-border)', background: 'transparent', color: 'var(--cl-text-muted)', borderRadius: 'var(--cl-radius-sm)', width: 28, height: 28, cursor: 'pointer', fontFamily: 'var(--cl-font-mono)' }}>
-            {collapsed ? '\u00bb' : '\u00ab'}
-          </button>
+          <Tooltip label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
+            <button type="button" onClick={onToggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              style={{ border: '1px solid var(--cl-border)', background: 'transparent', color: 'var(--cl-text-muted)', borderRadius: 'var(--cl-radius-sm)', width: 28, height: 28, cursor: 'pointer', fontFamily: 'var(--cl-font-mono)' }}>
+              {collapsed ? '\u00bb' : '\u00ab'}
+            </button>
+          </Tooltip>
         ) : null}
       </div>
       {searchable && !collapsed ? (
