@@ -373,3 +373,4 @@ its own `basicauth-v*` tags, and its releases are not listed here
 <!-- prereleases:insert -->
 | Version | Date | Downloads | Commit | Notes |
 |---|---|---|---|---|
+| v0.0.19-pre | 2026-12-13 | [Image](https://github.com/CodeLifter-Platform/StageZero/releases/tag/v0.0.19-pre) | [`590e9d6`](https://github.com/CodeLifter-Platform/StageZero/commit/590e9d6a06b22232e5d3e6124cef1d4c2f51c247) | [Release notes](https://github.com/CodeLifter-Platform/StageZero/releases/tag/v0.0.19-pre) |
