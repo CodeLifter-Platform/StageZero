@@ -23,6 +23,33 @@ export interface SessionInfo {
 
 export interface SetupResult { registeredWithCodeLifter: boolean }
 
+/**
+ * Signed in (`user`), or, with two-factor sign-in on, not yet: the challenge to answer with a
+ * code, a recovery code or a passkey (five minutes, single use).
+ */
+export interface LoginResponse {
+  user: SessionUser | null;
+  requiresTwoFactor: boolean;
+  twoFactorToken: string | null;
+  passkeyAvailable: boolean;
+}
+
+/** Settings → Sign-in security. */
+export interface SecurityView {
+  twoFactorEnabled: boolean;
+  hasAuthenticator: boolean;
+  recoveryCodesLeft: number;
+  passkeys: Passkey[];
+}
+
+export interface Passkey { id: string; name: string; createdAt: string; lastUsedAt: string | null }
+
+/** The key to type into an authenticator app, spaced in fours, and the otpauth:// link that adds it. */
+export interface AuthenticatorSetup { sharedKey: string; authenticatorUri: string }
+
+/** Shown once. Empty when turning two-factor back on kept an unused earlier set. */
+export interface RecoveryCodes { recoveryCodes: string[] }
+
 /** Settings → Email from CodeLifter: the newsletter and StageZero updates, for the signed-in address. */
 export interface EmailUpdates { enabled: boolean; email: string | null; choices: SignupChoice[] }
 

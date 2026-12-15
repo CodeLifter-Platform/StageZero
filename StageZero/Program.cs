@@ -76,6 +76,13 @@ if (args is [ResetPasswordCommand.Name, ..])
     return;
 }
 
+// Lost authenticator: `StageZero reset-two-factor <email>` turns two-factor sign-in off.
+if (args is [ResetTwoFactorCommand.Name, ..])
+{
+    Environment.ExitCode = await ResetTwoFactorCommand.RunAsync(DatabaseChoice.Resolve().Settings, args, Console.Out);
+    return;
+}
+
 // Moving an install from its SQLite file to PostgreSQL: `StageZero copy-to-postgres`, with the
 // target in STAGEZERO_DB_CONNECTION.
 if (args is [CopyToPostgresCommand.Name])
@@ -177,6 +184,7 @@ try
     // ═══════════════════════════════════════════════════════════════
     builder.Services.AddScoped<IUserReader, UserReader>();
     builder.Services.AddScoped<IUserWriter, UserWriter>();
+    builder.Services.AddScoped<ITwoFactorStore, TwoFactorStore>();
     builder.Services.AddScoped<IIpCheckReader, IpCheckReader>();
     builder.Services.AddScoped<IIpCheckWriter, IpCheckWriter>();
     builder.Services.AddScoped<ISettingsReader, SettingsReader>();
@@ -198,6 +206,13 @@ try
     // SERVICES REGISTRATION
     // ═══════════════════════════════════════════════════════════════
     builder.Services.AddScoped<IAuthService, AuthService>();
+
+    // Two-factor sign-in (authenticator app, recovery codes, passkeys). The authenticator keys
+    // are encrypted with the same Data Protection key ring as the Cloudflare token. Challenges
+    // between the two sign-in steps live in this process: StageZero is one container.
+    builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();
+    builder.Services.AddSingleton<ITwoFactorChallengeStore, InMemoryTwoFactorChallengeStore>();
+    builder.Services.AddSingleton(new TwoFactorOptions { Issuer = "StageZero" });
 
     // Brute-force limits (AuthThrottle): per-address. Each API call is its own request, so
     // ClientAddress reads the request's address; behind a proxy, UseForwardedHeaders makes
@@ -342,6 +357,7 @@ try
     api.MapTunnelEndpoints();
     api.MapStorageEndpoints();
     api.MapSettingsEndpoints();
+    api.MapSecurityEndpoints();
     api.MapDatabaseEndpoints();
 
     // Everything else is the React app's: deep links and reloads get index.html.

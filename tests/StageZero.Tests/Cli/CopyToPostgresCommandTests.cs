@@ -70,6 +70,13 @@ public sealed class CopyToPostgresCommandTests : IAsyncLifetime
         var route = await db.TunnelRoutes.SingleAsync();
         Assert.Equal(("app.example.com", "owner@example.com"), (route.DomainName, route.Access.AllowedEmails));
         Assert.Equal("token-1", (await db.AccessServiceTokens.SingleAsync()).CloudflareTokenId);
+        var user = await db.Users.SingleAsync();
+        Assert.Equal((true, "CfDJ8-protected-key"), (user.TwoFactorEnabled, user.ProtectedAuthenticatorKey));
+        var code = await db.UserRecoveryCodes.SingleAsync();
+        Assert.Equal((RecoveryCodeId, user.Id), (code.Id, code.UserId));
+        var passkey = await db.UserPasskeys.SingleAsync();
+        Assert.Equal((PasskeyId, 3L), (passkey.Id, passkey.SignCount));
+        Assert.Equal(new byte[] { 1, 2, 3 }, passkey.CredentialId);
 
         // The sequences moved past the copied ids: a new row doesn't collide.
         db.DnsProviders.Add(new DnsProvider { Name = "Second", ProviderType = "Cloudflare" });
@@ -119,7 +126,21 @@ public sealed class CopyToPostgresCommandTests : IAsyncLifetime
         });
         db.AccessServiceTokens.Add(new AccessServiceToken { CloudflareTokenId = "token-1", Name = "ci" });
         await db.SaveChangesAsync();
+
+        var owner = await db.Users.SingleAsync();
+        owner.TwoFactorEnabled = true;
+        owner.ProtectedAuthenticatorKey = "CfDJ8-protected-key";
+        db.UserRecoveryCodes.Add(new UserRecoveryCode { Id = RecoveryCodeId, UserId = owner.Id, CodeHash = new string('a', 64), CreatedAt = DateTime.UtcNow });
+        db.UserPasskeys.Add(new UserPasskey
+        {
+            Id = PasskeyId, UserId = owner.Id, CredentialId = [1, 2, 3], PublicKey = [4], UserHandle = [5], SignCount = 3,
+            Name = "Laptop", CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
     }
+
+    private static readonly Guid RecoveryCodeId = Guid.CreateVersion7();
+    private static readonly Guid PasskeyId = Guid.CreateVersion7();
 
     public Task InitializeAsync() => Task.CompletedTask;
 

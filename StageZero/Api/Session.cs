@@ -92,12 +92,16 @@ public static class Session
         context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
     /// <summary>
-    /// A digest of what the session was issued against. Changing the password or the email
-    /// changes it, which voids every cookie issued before.
+    /// A digest of what the session was issued against. Changing the password or the email, or
+    /// turning two-factor sign-in on or off, changes it, which voids every cookie issued
+    /// before (the session that made the change is issued a new one). An account without
+    /// two-factor digests exactly what it did before two-factor existed, so upgrading signs
+    /// nobody out.
     /// </summary>
     public static string Stamp(User user)
     {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{user.Id}\n{user.Email}\n{user.PasswordHash}"));
+        var issuedAgainst = $"{user.Id}\n{user.Email}\n{user.PasswordHash}" + (user.TwoFactorEnabled ? "\n2fa" : string.Empty);
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(issuedAgainst));
         return Convert.ToBase64String(bytes, 0, 16);
     }
 

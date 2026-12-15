@@ -118,9 +118,9 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
   services, carried over HTTP by `Api/AuthEndpoints.cs`. A sign-in issues an encrypted,
   HTTP-only, SameSite=Strict session cookie (`stagezero.session`, 7 days sliding, Data
   Protection key ring). **It survives a reload and a restart.** Every request re-reads the
-  user and checks a stamp of their id, email and password hash (`Api/Session.cs`), so a
-  deleted, deactivated or locked-out account, or a changed password or email, ends every
-  other session at its next request. A user who owes account setup (an unverified email
+  user and checks a stamp of their id, email and password hash, and whether two-factor is
+  on (`Api/Session.cs`), so a deleted, deactivated or locked-out account, a changed password
+  or email, or two-factor turned on or off, ends every other session at its next request. A user who owes account setup (an unverified email
   after a reset, or the one-time password from `reset-password`) is signed in but gets 403
   from everything except finishing it, on `/account-setup`.
   `/setup` creates the first admin from one form (email, password) when no users exist;
@@ -135,6 +135,31 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
   password (the next sign-in must replace it) and lifts any lockout; deleting the `Users`
   row to bring `/setup` back is the last resort. The auth pages are reachable by direct URL
   and reload.
+- **Two-factor sign-in** (`Lifted.BlazorAuth.Basic/Services/TwoFactorService.cs`, carried by
+  `Api/AuthEndpoints.cs` and `Api/SecurityEndpoints.cs`; **Settings → Sign-in security**).
+  Off until the operator sets up an authenticator app (TOTP, RFC 6238: 6 digits, 30 s, one
+  step of drift either way) and verifies a code from it; that turns it on and shows 10
+  single-use recovery codes (`XXXX-XXXX-XXXX-XXXX`, 80 random bits) once. With it on,
+  `POST /api/auth/login` with the right password returns `requiresTwoFactor` and a challenge
+  (random, 5 minutes, single use, held in memory) and **no cookie**; the sign-in page then
+  asks for the authenticator code, a recovery code ("Use a recovery code"), or a passkey
+  ("Use a passkey", only when the account has one), each sent with the challenge to
+  `/api/auth/login/two-factor` or `/api/auth/login/passkey`. A right answer ends the
+  challenge and issues the session; an authenticator code is accepted once (the step is
+  remembered) and a recovery code is marked used in the same statement that checks it.
+  Wrong answers count like wrong passwords: the per-address throttle, the account's
+  5-strike lockout (a correct password does not clear earlier failures, only passing both
+  steps does), and the challenge itself is void after 5. A passkey answers only its own
+  user's challenge (request options list only their credentials; anyone else's credential
+  is a wrong answer). Passkeys (WebAuthn via Fido2NetLib) are added, renamed and deleted on
+  the same Settings section; they are an extra way through the second step, not a
+  password replacement, and work on the hostname they were added from (the relying party
+  is the request's host, after forwarded headers; browsers need https or localhost).
+  Turning two-factor on or off changes the session stamp, so every other session ends and
+  this one is reissued. *Reset authenticator* turns it off and replaces the key; *turn off*
+  keeps key, codes and passkeys. Lost the device: `dotnet StageZero.dll reset-two-factor
+  <email>` on the server turns it off and removes the key, every recovery code and every
+  passkey; the password is unchanged.
 - **Brute-force limits** (`Lifted.BlazorAuth.Basic/Services/AuthThrottle.cs`, `AuthService`):
   codes come from `RandomNumberGenerator`, compare in constant time, and are void after
   5 wrong guesses; 5 wrong passwords in a row lock the account for 15 minutes (a success
@@ -250,7 +275,7 @@ Three projects and a web app:
 Files worth opening first:
 
 - `StageZero/Program.cs` — DI registrations, the pipeline, data directory, the
-  `healthcheck`, `reset-password` and `copy-to-postgres` commands (all three on the database
+  `healthcheck`, `reset-password`, `reset-two-factor` and `copy-to-postgres` commands (all on the database
   `DatabaseChoice` resolves, the web app's saved choice included);
   `Data/DatabaseSettings.cs` picks SQLite or PostgreSQL; `Data/DatabaseInitializer.cs`
   applies the EF Core migrations (and adopts a pre-migration database once).
@@ -279,6 +304,17 @@ there), so its web app is a Vite SPA served by its own API host, one container. 
 `/app-data` inside one and a platform directory otherwise.
 
 ## Data and state
+
+**Two-factor rows.** `Users` gains `TwoFactorEnabled`, `ProtectedAuthenticatorKey` (the
+authenticator secret as a Data Protection payload, purpose
+`Lifted.BlazorAuth.Basic.AuthenticatorKey.v1`: the same `dp-keys/` ring as the Cloudflare
+token, so losing the ring means setting the authenticator up again) and
+`AuthenticatorLastUsedStep`. Two new tables, both keyed by app-minted UUID v7s and deleted
+with their user: `UserRecoveryCodes` (SHA-256 digest of each code, `UsedAt`) and
+`UserPasskeys` (credential id, unique; COSE public key; random user handle; signature
+counter; transports; name; created and last-used times). No secret is stored in the clear.
+Migration `AddTwoFactor`, one for each provider; `copy-to-postgres` and the web app's switch
+copy both tables.
 
 **Email addresses ignore case.** `Users.Email` is `NOCASE` on SQLite (ASCII letters) and
 `citext` on PostgreSQL (`ApplicationDbContext`, `PostgresApplicationDbContext`), so
@@ -425,9 +461,15 @@ GitHub-hosted runners.
   accent was locked. They need re-cutting in the icon design project.
 - **Platform-Design has no `--cl-app-stagezero`.** The design system's per-app accent block
   doesn't list StageZero; the accent is locked only in the harness table for now.
-- **There is no second factor.** The release audit decided against TOTP for this release
-  (local-only sign-in on a home network is the accepted model for now). Sessions now live
-  in a cookie, which the audit had also deferred; that was needed for an API anyway.
+- **Two-factor challenges live in memory.** A restart between the password and the code
+  sends the operator back to the password; running more than one instance would need a
+  shared `ITwoFactorChallengeStore`. StageZero is one container, so this is by design.
+- **The library's Blazor `Login` component has no passkey button.** It takes an
+  authenticator or recovery code at the second step; passkeys need the browser's WebAuthn
+  API, which only the React app wires up. A Blazor host can still offer them through
+  `IAuthService.CompleteTwoFactorAsync` with `TwoFactorProof.Passkey`.
+- **No QR code for the authenticator key.** Settings shows the key and an `otpauth://`
+  link, like LagrangePoint; Platform-Design has no QR component.
 - **Not published anywhere yet.** CI (`build.yml`) builds and tests the API, the web app and
   the container on every push, but nothing releases the app or pushes an image (audit items
   1.5 and 1.6); the install path is clone and build.
