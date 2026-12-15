@@ -47,4 +47,10 @@
     <PackageReference Include="BCrypt.Net-Next" />
   </ItemGroup>
 
+  <!-- Two-factor sign-in: passkeys (WebAuthn) and authenticator-app (TOTP) codes -->
+  <ItemGroup>
+    <PackageReference Include="Fido2" />
+    <PackageReference Include="Otp.NET" />
+  </ItemGroup>
+
 </Project>

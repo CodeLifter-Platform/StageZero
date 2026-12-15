@@ -196,7 +196,7 @@ public class SessionTests
 
         using var client = app.CreateApiClient();
         var login = await client.PostJsonAsync("/api/auth/login", new { email = user.Email, password = TestApi.Password });
-        var signedIn = await login.ReadAsync<AuthEndpoints.SessionUser>();
+        var signedIn = (await login.ReadAsync<AuthEndpoints.LoginResponse>()).User!;
 
         Assert.True(signedIn.AccountSetupRequired);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/dns/providers")).StatusCode);
@@ -322,7 +322,7 @@ public class SessionTests
             new { email = "owner@example.com", password = "a brand new password" });
 
         Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
-        Assert.True((await login.ReadAsync<AuthEndpoints.SessionUser>()).RequiresEmailVerification);
+        Assert.True((await login.ReadAsync<AuthEndpoints.LoginResponse>()).User!.RequiresEmailVerification);
     }
 
     [Fact]

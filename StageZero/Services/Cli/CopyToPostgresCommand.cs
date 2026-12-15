@@ -24,6 +24,8 @@ public static class CopyToPostgresCommand
     private static readonly Func<ApplicationDbContext, ApplicationDbContext, CancellationToken, Task<int>>[] Tables =
     [
         Copy<Lifted.BlazorAuth.Basic.Models.User>,
+        Copy<Lifted.BlazorAuth.Basic.Models.UserRecoveryCode>,
+        Copy<Lifted.BlazorAuth.Basic.Models.UserPasskey>,
         Copy<Models.AppSettings>,
         Copy<Models.DnsProvider>,
         Copy<Models.DnsRecord>,
@@ -38,6 +40,8 @@ public static class CopyToPostgresCommand
     public static readonly Type[] CopiedTypes =
     [
         typeof(Lifted.BlazorAuth.Basic.Models.User),
+        typeof(Lifted.BlazorAuth.Basic.Models.UserRecoveryCode),
+        typeof(Lifted.BlazorAuth.Basic.Models.UserPasskey),
         typeof(Models.AppSettings),
         typeof(Models.DnsProvider),
         typeof(Models.DnsRecord),
@@ -119,7 +123,9 @@ public static class CopyToPostgresCommand
             }
 
             // Explicit ids leave each identity sequence at 1; the next insert would collide.
-            foreach (var table in to.Model.GetEntityTypes().Where(e => !e.IsOwned()))
+            // UUID-keyed tables have no sequence: their ids are minted by the app.
+            foreach (var table in to.Model.GetEntityTypes().Where(e => !e.IsOwned()
+                         && e.FindPrimaryKey()?.Properties is [{ ClrType: var key }] && (key == typeof(int) || key == typeof(long))))
             {
                 // Identifiers from the model, never from input; they can't be parameters.
                 var name = table.GetTableName()!.Replace("\"", "\"\"", StringComparison.Ordinal);

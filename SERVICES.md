@@ -172,3 +172,16 @@ Last reviewed: 2026-11-16.
 - **Fails soft:** no token, or an API that is down, produces a warning annotation, never a
   failed release.
 - **Detail:** `Platform-Standards/process/release-notes.md`.
+
+## No service: two-factor libraries
+
+Two-factor sign-in calls nothing outside the host. Its libraries, pinned in
+`Directory.Packages.props` and used by `Lifted.BlazorAuth.Basic`:
+
+- **Fido2** (Fido2NetLib, MIT, `passwordless-lib/fido2-net-lib`): passkey (WebAuthn)
+  registration and assertion. Attestation is `none` and the metadata service is not
+  configured, so it never fetches the FIDO MDS blob.
+- **Otp.NET** (MIT, `kspearrin/Otp.NET`): authenticator codes (TOTP, RFC 6238).
+
+No credentials, no network calls, nothing for the platform registry.
+

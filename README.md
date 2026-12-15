@@ -166,6 +166,20 @@ docker exec -it stagezero dotnet StageZero.dll reset-password you@example.com   
 after 5 wrong guesses, and one address gets 10 failed sign-ins or reset requests per 15
 minutes. `reset-password` clears a lockout too.
 
+**Two-factor sign-in:** on **Settings → Sign-in security**, set up an authenticator app
+(1Password, Google Authenticator, Authy…) with the key or link shown, and enter a code from
+it to turn two-factor on. Save the 10 recovery codes it shows; each signs you in once.
+From then on, after the password StageZero asks for a code from the app, a recovery code,
+or a passkey (add passkeys on the same page; they work on the hostname you added them
+from, over https or on localhost). Wrong codes count toward the same lockout as wrong
+passwords. Lost the phone and the recovery codes? Turn it off from the server; the
+password stays the same:
+
+```bash
+dotnet StageZero.dll reset-two-factor you@example.com                                # published app
+docker exec -it stagezero dotnet StageZero.dll reset-two-factor you@example.com   # Docker
+```
+
 **Last resort** (the address itself is forgotten): remove the admin row and `/setup` comes
 back on the next visit. DNS records, tunnel routes and Access settings are
 in other tables and are untouched. With the app stopped and `sqlite3` on the host:

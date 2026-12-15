@@ -8,6 +8,7 @@ A simple, ready-to-use authentication library for Blazor applications with beaut
 - 👤 **First-run Setup** - One form creates the first admin (email + password); no email round-trip
 - ✉️ **Email Verification** - 6-digit codes for verifying a changed address
 - 🔑 **Password Reset** - Secure password reset workflow with email codes
+- 📱 **Two-factor sign-in** - Authenticator-app codes (TOTP), single-use recovery codes and passkeys (WebAuthn)
 - ☑️ **Setup Opt-ins** - Optional `ISignupOptIn` hook adds checkboxes (newsletter, product updates) to the setup form
 - 🎨 **MudBlazor UI** - Beautiful, responsive UI components out of the box
 - 🗄️ **Entity Framework Core** - Built-in database integration
@@ -215,6 +216,17 @@ The library creates a `Users` table with these fields:
 - `PasswordResetCodeExpiry` (DateTime, nullable)
 - `CreatedAt` (DateTime)
 - `UpdatedAt` (DateTime)
+- `TwoFactorEnabled` (bool), `ProtectedAuthenticatorKey` (string, nullable: a Data
+  Protection payload, never the key itself), `AuthenticatorLastUsedStep` (long, nullable)
+
+Two-factor adds two tables, keyed by UUID v7s the library mints, deleted with their user:
+
+- `UserRecoveryCodes`: `UserId`, `CodeHash` (SHA-256 of the normalized code), `CreatedAt`, `UsedAt`
+- `UserPasskeys`: `UserId`, `CredentialId` (unique), `PublicKey`, `UserHandle`, `SignCount`,
+  `Transports`, `AaGuid`, backup flags, `Name`, `CreatedAt`, `LastUsedAt`
+
+Upgrading from a version without them: add a migration in your app (`dotnet ef migrations
+add AddTwoFactor`).
 
 ## 🛡️ Brute-force protection
 
@@ -233,6 +245,38 @@ builder.Services.AddScoped<CircuitHandler, ClientAddressCircuitHandler>();
 
 The address comes from the circuit's connection, so put `UseForwardedHeaders()` first when
 the app sits behind a proxy.
+
+## 📱 Two-factor sign-in
+
+Off for every account until its owner turns it on. Register the services alongside
+`AuthService` (which now takes `ITwoFactorService` in its constructor) and ASP.NET Data
+Protection, which encrypts the authenticator key:
+
+```csharp
+builder.Services.AddDataProtection();   // persist the key ring, or keys are lost on restart
+builder.Services.AddSingleton(new TwoFactorOptions { Issuer = "My App" });
+builder.Services.AddScoped<ITwoFactorStore, TwoFactorStore>();
+builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();
+builder.Services.AddSingleton<ITwoFactorChallengeStore, InMemoryTwoFactorChallengeStore>();
+```
+
+- **Turning it on.** `GetAuthenticatorSetupAsync` returns a key and an `otpauth://` link for
+  the authenticator app; `EnableAsync` with a code from it turns two-factor on and returns
+  10 recovery codes, shown once and stored only as hashes.
+- **Signing in.** With two-factor on, `LoginAsync` with the right password returns
+  `RequiresTwoFactor` and a `TwoFactorToken` (single use, 5 minutes) instead of signing in.
+  `CompleteTwoFactorAsync(token, proof)` takes a `TwoFactorProof.AuthenticatorCode`,
+  `RecoveryCode` or `Passkey`; wrong answers count toward the same lockout and address
+  throttle as wrong passwords. `SignInExpired` means start again from the password.
+- **Passkeys.** `BeginPasskeyRegistrationAsync` / `CompletePasskeyRegistrationAsync` register one;
+  `GetPasskeyAssertionOptionsAsync(token, relyingParty)` lists only that user's credentials.
+  The relying party is your host name and origin. The bundled Blazor `Login` page takes
+  codes and recovery codes but has no passkey button (it needs the browser's WebAuthn
+  API); call `CompleteTwoFactorAsync` with `TwoFactorProof.Passkey` from your own UI.
+- **Lost device.** `TwoFactorService.TurnOffAsync(db, user)` clears the key, recovery
+  codes and passkeys for a support or command-line path; save the context afterwards.
+- **More than one server?** The challenge store is in memory; supply a shared
+  `ITwoFactorChallengeStore`.
 
 ## 🔧 Advanced Configuration
 

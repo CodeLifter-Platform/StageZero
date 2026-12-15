@@ -21,6 +21,11 @@ public static class AuthEndpoints
         auth.MapGet("/session", GetSessionAsync);
         auth.MapPost("/setup", SetupAsync);
         auth.MapPost("/login", LoginAsync);
+        // The second step, for accounts with two-factor sign-in: a code, a recovery code, or a
+        // passkey, each answering the challenge the password step handed out.
+        auth.MapPost("/login/two-factor", LoginTwoFactorAsync);
+        auth.MapPost("/login/passkey/options", PasskeyOptionsAsync);
+        auth.MapPost("/login/passkey", LoginPasskeyAsync);
         auth.MapPost("/logout", LogoutAsync);
         auth.MapPost("/forgot-password", ForgotPasswordAsync);
         auth.MapPost("/reset-password", ResetPasswordAsync);
@@ -55,6 +60,22 @@ public static class AuthEndpoints
     public sealed record SetupResponse(bool RegisteredWithCodeLifter);
 
     public sealed record LoginRequest(string Email, string Password);
+
+    /// <summary>
+    /// Signed in (<see cref="User"/>), or, for an account with two-factor sign-in, not yet:
+    /// <see cref="RequiresTwoFactor"/> with the challenge to send back with the second factor
+    /// (five minutes, single use) and whether "Use a passkey" can be offered.
+    /// </summary>
+    public sealed record LoginResponse(SessionUser? User, bool RequiresTwoFactor, string? TwoFactorToken, bool PasskeyAvailable);
+
+    /// <param name="Code">From the authenticator app.</param>
+    /// <param name="RecoveryCode">One of the account's recovery codes, in place of <paramref name="Code"/>.</param>
+    public sealed record TwoFactorLoginRequest(string TwoFactorToken, string? Code, string? RecoveryCode);
+
+    public sealed record PasskeyOptionsRequest(string TwoFactorToken);
+
+    /// <param name="Credential">The browser's <c>PublicKeyCredential</c>, serialised as WebAuthn JSON.</param>
+    public sealed record PasskeyLoginRequest(string TwoFactorToken, string Credential);
 
     public sealed record EmailRequest(string Email);
 
@@ -117,14 +138,62 @@ public static class AuthEndpoints
     private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext http, IAuthService auth)
     {
         var result = await auth.LoginAsync(request.Email?.Trim() ?? string.Empty, request.Password ?? string.Empty);
+        if (result.RequiresTwoFactor && result.TwoFactorToken is not null)
+        {
+            // No cookie: the password alone signs nobody in.
+            return Results.Ok(new LoginResponse(null, true, result.TwoFactorToken, result.PasskeyAvailable));
+        }
+
         if (!result.Success || result.User is null)
         {
             return Problem(result.ErrorMessage ?? "Sign-in failed.", StatusCodes.Status401Unauthorized);
         }
 
         await Session.SignInAsync(http, result.User);
-        return Results.Ok(SessionUser.From(result.User));
+        return Results.Ok(new LoginResponse(SessionUser.From(result.User), false, null, false));
     }
+
+    private static Task<IResult> LoginTwoFactorAsync(TwoFactorLoginRequest request, HttpContext http, IAuthService auth)
+    {
+        TwoFactorProof proof = string.IsNullOrWhiteSpace(request.RecoveryCode)
+            ? new TwoFactorProof.AuthenticatorCode(request.Code ?? string.Empty)
+            : new TwoFactorProof.RecoveryCode(request.RecoveryCode);
+        return CompleteSignInAsync(request.TwoFactorToken, proof, http, auth);
+    }
+
+    private static async Task<IResult> PasskeyOptionsAsync(PasskeyOptionsRequest request, HttpContext http, ITwoFactorService twoFactor)
+    {
+        var options = await twoFactor.GetPasskeyAssertionOptionsAsync(request.TwoFactorToken ?? string.Empty, Passkeys.RelyingParty(http));
+        return options is null
+            ? SignInExpired("This sign-in has expired, or the account has no passkey. Enter your password again.")
+            : Results.Content(options, "application/json");
+    }
+
+    private static Task<IResult> LoginPasskeyAsync(PasskeyLoginRequest request, HttpContext http, IAuthService auth) =>
+        CompleteSignInAsync(
+            request.TwoFactorToken,
+            new TwoFactorProof.Passkey(request.Credential ?? string.Empty, Passkeys.RelyingParty(http)),
+            http, auth);
+
+    private static async Task<IResult> CompleteSignInAsync(string? token, TwoFactorProof proof, HttpContext http, IAuthService auth)
+    {
+        var result = await auth.CompleteTwoFactorAsync(token ?? string.Empty, proof);
+        if (result.Success && result.User is not null)
+        {
+            await Session.SignInAsync(http, result.User);
+            return Results.Ok(SessionUser.From(result.User));
+        }
+
+        return result.SignInExpired
+            ? SignInExpired(result.ErrorMessage ?? "This sign-in has expired. Enter your password again.")
+            : Problem(result.ErrorMessage ?? "That code is not valid.", StatusCodes.Status401Unauthorized);
+    }
+
+    /// <summary>The challenge is gone: the web app goes back to the password.</summary>
+    private static IResult SignInExpired(string title) => Results.Problem(
+        title: title,
+        statusCode: StatusCodes.Status401Unauthorized,
+        extensions: new Dictionary<string, object?> { ["signInExpired"] = true });
 
     private static async Task<IResult> LogoutAsync(HttpContext http, IAuthService auth)
     {

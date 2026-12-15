@@ -33,6 +33,14 @@ public interface IAuthService
     /// account no longer exists, is inactive, or is locked out.
     /// </summary>
     Task<bool> ResumeAsync(int userId) => Task.FromResult(false);
+
+    /// <summary>
+    /// The second step of a sign-in that <see cref="LoginAsync"/> answered with
+    /// <see cref="AuthResult.RequiresTwoFactor"/>: the challenge token and an authenticator
+    /// code, a recovery code or a passkey assertion. On success the user is current.
+    /// </summary>
+    Task<AuthResult> CompleteTwoFactorAsync(string twoFactorToken, TwoFactorProof proof) =>
+        Task.FromResult(AuthResult.Failed("Two-factor sign-in is not available."));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -71,6 +79,7 @@ public class AuthService : IAuthService
     private readonly IAuthThrottle _throttle;
     private readonly ClientAddress _clientAddress;
     private readonly TimeProvider _time;
+    private readonly ITwoFactorService _twoFactor;
     private User? _currentUser;
 
     public AuthService(
@@ -80,7 +89,8 @@ public class AuthService : IAuthService
         IEmailService emailService,
         IAuthThrottle throttle,
         ClientAddress clientAddress,
-        TimeProvider time)
+        TimeProvider time,
+        ITwoFactorService twoFactor)
     {
         _logger = logger;
         _userReader = userReader;
@@ -89,6 +99,7 @@ public class AuthService : IAuthService
         _throttle = throttle;
         _clientAddress = clientAddress;
         _time = time;
+        _twoFactor = twoFactor;
     }
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
@@ -160,6 +171,17 @@ public class AuthService : IAuthService
                 return AuthResult.Failed("Invalid email or password");
             }
 
+            // Two-factor: the password alone signs nobody in. The failure count is left as it
+            // is, so a known password doesn't buy unlimited guesses at the second factor; only
+            // passing both steps clears it (TwoFactorService.VerifyChallengeAsync).
+            if (user.TwoFactorEnabled)
+            {
+                _logger.LogInformation("User {Email} passed the password step; second factor required", email);
+                return AuthResult.TwoFactorRequired(
+                    await _twoFactor.IssueChallengeAsync(user),
+                    await _twoFactor.HasPasskeysAsync(user.Id));
+            }
+
             // A success clears the failure count and any expired lockout
             user.FailedLoginCount = 0;
             user.LockoutEndsAt = null;
@@ -177,6 +199,21 @@ public class AuthService : IAuthService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Login failed for user {Email}", email);
+            throw new AuthServiceException("Could not complete login", ex);
+        }
+    }
+
+    public async Task<AuthResult> CompleteTwoFactorAsync(string twoFactorToken, TwoFactorProof proof)
+    {
+        try
+        {
+            var result = await _twoFactor.VerifyChallengeAsync(twoFactorToken ?? string.Empty, proof);
+            _currentUser = result.Success ? result.User : null;
+            return result;
+        }
+        catch (Exception ex) when (ex is not AuthServiceException)
+        {
+            _logger.LogError(ex, "Two-factor step failed");
             throw new AuthServiceException("Could not complete login", ex);
         }
     }

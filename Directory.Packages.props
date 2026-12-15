@@ -21,6 +21,9 @@
 
     <!-- Security -->
     <PackageVersion Include="BCrypt.Net-Next" Version="4.0.3" />
+    <!-- Two-factor sign-in (Lifted.BlazorAuth.Basic): WebAuthn passkeys and authenticator-app codes -->
+    <PackageVersion Include="Fido2" Version="4.3.3" />
+    <PackageVersion Include="Otp.NET" Version="1.4.1" />
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.8" />
 
     <!-- Configuration and logging -->

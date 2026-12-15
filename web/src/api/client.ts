@@ -4,7 +4,7 @@
 // problem title: the server only ever puts text written for the operator there.
 import type {
   AccessStatus, AccountResult, AppCredential, BucketDomains, CreateCredentialInput, CreatedCredential, DownloadLink, ObjectListing, R2Object, CloudflareCredential, CloudflareDnsRecord, CloudflareZone, CreateBucketInput, CreatedPostgres,
-  CreatePostgresInput, CurrentIp, DatabaseStatus, DatabaseSwitchResult, DeleteRouteResult, DnsProvider, DnsRecord,
+  AuthenticatorSetup, CreatePostgresInput, CurrentIp, LoginResponse, Passkey, RecoveryCodes, SecurityView, DatabaseStatus, DatabaseSwitchResult, DeleteRouteResult, DnsProvider, DnsRecord,
   DnsRecordInput, EmailUpdateResult, EmailUpdates, IdentityProvider, ImportResult, IpGroup, PostgresDiscovery,
   CustomDomainInput, PostgresTarget, PostgresTestResult, R2Bucket, R2CustomDomain, R2ManagedDomain, RouteAccess, RoutesResult,
   SaveRouteResult, ServiceTokenInfo, SessionInfo, SessionUser, SetupResult, SetupView, StorageOptions, TunnelConfig, TunnelRoute,
@@ -15,12 +15,15 @@ export class ApiError extends Error {
   readonly status: number;
   /** The server's trace reference for a 500, to find the failure in its log. */
   readonly reference: string | undefined;
+  /** Sign-in's second step: the challenge is gone (expired, used, voided), so start again from the password. */
+  readonly signInExpired: boolean;
 
-  constructor(status: number, message: string, reference?: string) {
+  constructor(status: number, message: string, reference?: string, signInExpired = false) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.reference = reference;
+    this.signInExpired = signInExpired;
   }
 
   /** The session is gone (signed out elsewhere, password changed, locked). */
@@ -42,10 +45,12 @@ export function onSessionLost(listener: Listener): () => void {
 async function toError(response: Response): Promise<ApiError> {
   let title: string | undefined;
   let reference: string | undefined;
+  let signInExpired = false;
   try {
-    const body = await response.json() as { title?: string; traceId?: string };
+    const body = await response.json() as { title?: string; traceId?: string; signInExpired?: boolean };
     title = body.title;
     reference = body.traceId;
+    signInExpired = body.signInExpired === true;
   } catch {
     // Not a problem document (a proxy page, a dropped connection).
   }
@@ -55,7 +60,7 @@ async function toError(response: Response): Promise<ApiError> {
       + 'try again, and if it keeps happening, the server log has the details.';
     return new ApiError(response.status, message, reference);
   }
-  return new ApiError(response.status, title ?? `Request failed (${response.status}).`, reference);
+  return new ApiError(response.status, title ?? `Request failed (${response.status}).`, reference, signInExpired);
 }
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -140,7 +145,14 @@ export const api = {
     session: () => get<SessionInfo>('/api/auth/session'),
     setup: (email: string, password: string, registerWithCodeLifter: boolean) =>
       post<SetupResult>('/api/auth/setup', { email, password, registerWithCodeLifter }),
-    login: (email: string, password: string) => post<SessionUser>('/api/auth/login', { email, password }),
+    login: (email: string, password: string) => post<LoginResponse>('/api/auth/login', { email, password }),
+    /** The second step: an authenticator code, or a recovery code in its place. */
+    loginTwoFactor: (twoFactorToken: string, answer: { code: string } | { recoveryCode: string }) =>
+      post<SessionUser>('/api/auth/login/two-factor', { twoFactorToken, ...answer }),
+    /** WebAuthn request options for this challenge's account, as JSON. */
+    passkeyOptions: (twoFactorToken: string) => post<unknown>('/api/auth/login/passkey/options', { twoFactorToken }),
+    loginPasskey: (twoFactorToken: string, credential: string) =>
+      post<SessionUser>('/api/auth/login/passkey', { twoFactorToken, credential }),
     logout: () => post<undefined>('/api/auth/logout'),
     forgotPassword: (email: string) => post<undefined>('/api/auth/forgot-password', { email }),
     resetPassword: (email: string, code: string, newPassword: string) =>
@@ -197,6 +209,19 @@ export const api = {
     subscribe: (key: string) => post<EmailUpdateResult>('/api/settings/email-updates', { key }),
     /** Asks codelifter.net to email the signed-in address a one-hour link to manage its lists. */
     manageLink: () => post<EmailUpdateResult>('/api/settings/email-updates/manage-link', {}),
+  },
+  /** Two-factor sign-in for the signed-in operator: the authenticator app, recovery codes and passkeys. */
+  security: {
+    status: () => get<SecurityView>('/api/settings/security'),
+    authenticator: () => post<AuthenticatorSetup>('/api/settings/security/authenticator'),
+    enable: (code: string) => post<RecoveryCodes>('/api/settings/security/two-factor/enable', { code }),
+    disable: () => post<undefined>('/api/settings/security/two-factor/disable'),
+    resetAuthenticator: () => post<undefined>('/api/settings/security/two-factor/reset-authenticator'),
+    newRecoveryCodes: () => post<RecoveryCodes>('/api/settings/security/recovery-codes'),
+    passkeyOptions: () => post<unknown>('/api/settings/security/passkeys/options'),
+    addPasskey: (credential: string, name?: string) => post<Passkey>('/api/settings/security/passkeys', { credential, name }),
+    renamePasskey: (id: string, name: string) => put<Passkey>(`/api/settings/security/passkeys/${encodeURIComponent(id)}`, { name }),
+    deletePasskey: (id: string) => del<undefined>(`/api/settings/security/passkeys/${encodeURIComponent(id)}`),
   },
   /** R2 buckets and the hostnames in front of them. Objects are not here yet. */
   storage: {

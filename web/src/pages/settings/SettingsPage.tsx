@@ -11,6 +11,7 @@ import { Loading } from '../../components/Loading';
 import { Notice } from '../../components/Notice';
 import { PageHeader } from '../../components/PageHeader';
 import { useDocumentTitle } from '../../components/useDocumentTitle';
+import { SecuritySection } from './SecuritySection';
 import { Badge, Button, Card, DataTable, Input, Sidebar, type DataColumn } from '../../ui';
 
 const CLOUDFLARE_TOKENS_URL = 'https://dash.cloudflare.com/profile/api-tokens';
@@ -20,6 +21,7 @@ interface PermissionRow { permission: CloudflarePermission; check: CloudflarePer
 /** The page's sections, one on screen at a time; `?section=` opens one directly. */
 export const SETTINGS_SECTIONS = [
   { id: 'cloudflare', label: 'Cloudflare', icon: '☁' },
+  { id: 'security', label: 'Sign-in security', icon: '⚿' },
   { id: 'email', label: 'Email', icon: '✉' },
   { id: 'database', label: 'Database', icon: '▤' },
 ] as const;
@@ -114,7 +116,7 @@ export function SettingsPage() {
 
   return (
     <div className="sz-page sz-page-wide">
-      <PageHeader title="Settings">Your StageZero install's connection to Cloudflare, the email you get from CodeLifter, and where StageZero keeps its data.</PageHeader>
+      <PageHeader title="Settings">Your StageZero install's connection to Cloudflare, how you sign in, the email you get from CodeLifter, and where StageZero keeps its data.</PageHeader>
 
       <div className="sz-settings">
         <Sidebar className="sz-settings-nav" aria-label="Settings sections" width={220}
@@ -219,6 +221,8 @@ export function SettingsPage() {
           </div>
         </Card>
       ) : null}
+
+      {section === 'security' ? <SecuritySection /> : null}
 
       {section === 'email' ? (
         <Card>
