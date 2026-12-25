@@ -36,12 +36,12 @@ Raspberry Pi or an ARM NAS works). Put `STAGEZERO_IMAGE` in `.env` next to the c
 and pull instead of building:
 
 ```bash
-echo "STAGEZERO_IMAGE=ghcr.io/codelifter-platform/stagezero:latest" >> .env   # or :pre
+echo "STAGEZERO_IMAGE=ghcr.io/codelifter-platform/stagezero:pre" >> .env
 docker compose pull && docker compose up -d
 ```
 
-`latest` is the newest release someone cut with RELEASE MINOR/MAJOR; `pre` is the newest
-merge into `main`; `0.1.0`-style tags never move. Verify a signature with
+`pre` is the newest merge into `main`. `latest` is the newest release someone cut with
+RELEASE MINOR/MAJOR, and does not exist until the first one; `0.1.0`-style tags never move. Verify a signature with
 `cosign verify ghcr.io/codelifter-platform/stagezero:<tag> --certificate-identity-regexp
 '^https://github.com/CodeLifter-Platform/StageZero/' --certificate-oidc-issuer
 https://token.actions.githubusercontent.com`. `docker compose logs -f` follows the log, `docker compose

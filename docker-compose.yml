@@ -3,7 +3,7 @@
 #   docker compose up -d --build        then open http://localhost:5100
 #
 # Or run the published image instead of building one (STAGEZERO_IMAGE in .env):
-#   STAGEZERO_IMAGE=ghcr.io/codelifter-platform/stagezero:latest   (or :pre, or :0.1.0)
+#   STAGEZERO_IMAGE=ghcr.io/codelifter-platform/stagezero:pre   (:latest once there is a full release)
 #   docker compose pull && docker compose up -d
 #   docker compose logs -f stagezero
 #   docker compose down

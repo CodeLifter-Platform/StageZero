@@ -24,7 +24,8 @@ Open **http://localhost:5100**. Nothing in `.env` is required; the file document
 option.
 
 To run the published image instead of building one, set
-`STAGEZERO_IMAGE=ghcr.io/codelifter-platform/stagezero:latest` (or `:pre`) in `.env`, then:
+`STAGEZERO_IMAGE=ghcr.io/codelifter-platform/stagezero:pre` in `.env` (`latest` exists only
+once a full release has been cut), then:
 
 ```bash
 docker compose pull
