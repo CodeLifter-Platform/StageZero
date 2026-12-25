@@ -16,6 +16,26 @@ Three features, one Cloudflare API token:
   publishes, so a tunnel does not mean an open door. See
   [..Documentation/CLOUDFLARE_ACCESS_SETUP.md](..Documentation/CLOUDFLARE_ACCESS_SETUP.md).
 
+StageZero is free forever and [MIT licensed](LICENSE). Propose a feature on the
+[StageZero board](https://codelifter.net/feedback/stagezero) or in
+[Issues](https://github.com/CodeLifter-Platform/StageZero/issues), or fork it for the DNS,
+storage or tunnel provider you use: [CONTRIBUTING.md](CONTRIBUTING.md) says where to start.
+
+## Run it
+
+You need Docker and a domain on Cloudflare. On a network you trust:
+
+```bash
+docker run -d --name stagezero --restart unless-stopped \
+  -p 5100:8080 -v stagezero-data:/app-data \
+  ghcr.io/codelifter-platform/stagezero:pre
+```
+
+Open http://localhost:5100 and create the admin account straight away: until you do, whoever
+opens the page first becomes the admin. Then save a
+[Cloudflare API token](#cloudflare-api-token) on Settings. StageZero is in beta and `pre` is
+its newest build. There is no `latest` tag until the first full release.
+
 ## Tech Stack
 
 - **API:** .NET 10 / ASP.NET Core minimal APIs, Entity Framework Core on SQLite (default) or
@@ -26,7 +46,7 @@ Three features, one Cloudflare API token:
   `web/src/design`
 - **Tests:** xUnit hosting the real app in memory; Vitest + Testing Library + MSW
 
-## Getting Started
+## Building from source
 
 ### Prerequisites
 
@@ -344,7 +364,7 @@ both container images and checks the release one comes up healthy.
 
 | Platform | Formats | Get it |
 |---|---|---|
-| **Container** | `linux/amd64`, `linux/arm64`, signed (cosign) | `docker pull ghcr.io/codelifter-platform/stagezero` (Docker Hub mirror once configured) · [build from source](..Documentation/OnboardDocker.md) |
+| **Container** | `linux/amd64`, `linux/arm64`, signed (cosign) | `docker pull ghcr.io/codelifter-platform/stagezero:pre` (Docker Hub mirror once configured) · [build from source](..Documentation/OnboardDocker.md) |
 | **Any .NET 10 host** | `dotnet run` / published output | [Releases](https://github.com/CodeLifter-Platform/StageZero/releases) |
 | **NuGet** | `Lifted.BlazorAuth.Basic` | [nuget.org](https://www.nuget.org/packages/Lifted.BlazorAuth.Basic) |
 

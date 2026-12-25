@@ -417,7 +417,6 @@ GitHub-hosted runners.
   to `v0.0.4-pre` were tagged without a GitHub Release, before this was fixed.
 - **The Docker Hub mirror is not configured yet.** Until `DOCKERHUB_USERNAME`,
   `DOCKERHUB_TOKEN` and `DOCKERHUB_IMAGE` are in `APP-StageZero/ci`, images go to GHCR only, with a warning.
-  The GHCR package also has to be made public once, after its first push.
 - **`NUGET_API_KEY` is not set.** The NuGet.org push is skipped with a warning; the package
   still reaches GitHub Packages. See [NUGET_PUBLISHING.md](NUGET_PUBLISHING.md).
 - **The brand marks are still the pre-accent green.** `Assets/svg/*` draw the mark in
@@ -428,9 +427,9 @@ GitHub-hosted runners.
 - **There is no second factor.** The release audit decided against TOTP for this release
   (local-only sign-in on a home network is the accepted model for now). Sessions now live
   in a cookie, which the audit had also deferred; that was needed for an API anyway.
-- **Not published anywhere yet.** CI (`build.yml`) builds and tests the API, the web app and
-  the container on every push, but nothing releases the app or pushes an image (audit items
-  1.5 and 1.6); the install path is clone and build.
+- **No full release yet.** Every merge into `main` publishes a pre-release image to GHCR, where
+  anyone can pull it as `:pre`. `latest` and the `X.Y` tags appear with the first RELEASE MINOR
+  or RELEASE MAJOR, so an untagged `docker pull` fails until then.
 - **The design system has no inline alert.** `web/src/components/Notice.tsx` composes Card
   + StatusDot for the info/warning/error notices the screens need. An `Alert` (or
   `Callout`) component should be added to Platform-Design and replace it. Three smaller
