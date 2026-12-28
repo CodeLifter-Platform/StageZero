@@ -19,6 +19,7 @@ using StageZero.Services.Database;
 using StageZero.Services.Database.Docker;
 using StageZero.Services.CodeLifter;
 using StageZero.Services.Dns;
+using StageZero.Services.Feedback;
 using StageZero.Services.Auth;
 using StageZero.Services.Health;
 using StageZero.Services.IpMonitoring;
@@ -218,6 +219,12 @@ try
     builder.Services.AddScoped<ISignupOptIn, CodeLifterSubscriptions>();
     builder.Services.AddScoped<ICodeLifterRegistration, CodeLifterRegistration>();
     builder.Services.AddScoped<ICodeLifterManageLink, CodeLifterManageLink>();
+
+    // Help & Feedback: the page's reports go out through here, because the page can't hold the
+    // token. The same blank CodeLifter__SubscriptionsUrl switches it off.
+    builder.Services.AddSingleton(FeedbackOptions.FromBuild(CodeLifterSubscriptionsOptions.FromConfiguration(builder.Configuration)));
+    builder.Services.AddHttpClient(FeedbackRelay.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+    builder.Services.AddSingleton<FeedbackRelay>();
     builder.Services.AddSingleton<IIpChangeNotifier, IpChangeNotifier>();
     builder.Services.TryAddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<IIpMonitorStatus, IpMonitorStatus>();
@@ -343,6 +350,7 @@ try
     api.MapStorageEndpoints();
     api.MapSettingsEndpoints();
     api.MapDatabaseEndpoints();
+    api.MapFeedbackEndpoints();
 
     // Everything else is the React app's: deep links and reloads get index.html.
     app.MapSpaFallback();

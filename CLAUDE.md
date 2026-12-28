@@ -78,6 +78,12 @@ cd web && npm run build                        # into StageZero/wwwroot, served 
   header; errors are problem details whose `title` is safe to show. A Cloudflare token
   goes in and never comes back out; a minted service-token secret is in exactly one
   response. Business rules live in `Services/`, never only in the web app.
+- **Help & Feedback and crash reports follow `Platform-Standards/process/feedback.md`**
+  (`web/src/feedback/`, `Services/Feedback/`). The browser posts to `/api/feedback` and the
+  server relays; the token is compiled in from `FEEDBACK_TOKEN` and never reaches the browser,
+  a log or the repo. A crash report is sent only from its button, after all of it was shown,
+  and never holds an error's message, a URL or a path (`report.test.ts`). A report that can't
+  be sent goes to the outbox, and a failed read of known issues is never "no known issues".
 - **Docs live in `..Documentation/`** (`LivingSpec.md`, `OnboardWeb.md`,
   `OnboardDocker.md`, runbooks). A change to what the app does updates `LivingSpec.md` in
   the same commit.

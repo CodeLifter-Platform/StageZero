@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { onPreferencesReset, THEME_KEY } from './preferences';
 
 export type Theme = 'dark' | 'light';
 
-export const THEME_KEY = 'stagezero.theme';
+export { THEME_KEY };
 
 /** The stored choice; dark (the canonical CodeLifter theme) when absent, unreadable or junk. */
 export function storedTheme(): Theme {
@@ -25,6 +26,7 @@ export function applyTheme(theme: Theme): void {
 
 export function useTheme(): [Theme, () => void] {
   const [theme, setTheme] = useState<Theme>(() => storedTheme());
+  useEffect(() => onPreferencesReset(() => setTheme(storedTheme())), []);
   const toggle = useCallback(() => {
     setTheme((current) => {
       const next: Theme = current === 'dark' ? 'light' : 'dark';

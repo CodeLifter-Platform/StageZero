@@ -19,11 +19,12 @@ const check = process.argv.includes('--check');
 // StageZero serves its own copies of Inter and JetBrains Mono (src/theme/stagezero.css).
 const COMPONENTS = [
   'forms/Button', 'forms/Input', 'forms/Select', 'forms/Checkbox', 'forms/Switch',
-  'forms/Textarea', 'forms/Segmented', 'forms/FileDrop',
-  'data/Card', 'data/Badge', 'data/StatusDot', 'data/Tag', 'data/DataTable', 'data/FileBrowser',
-  'feedback/Dialog', 'feedback/Toast', 'feedback/Tooltip',
+  'forms/Textarea', 'forms/Segmented', 'forms/FileDrop', 'forms/StarRating',
+  'data/Card', 'data/Badge', 'data/StatusDot', 'data/Tag', 'data/DataTable', 'data/FileBrowser', 'data/Disclosure',
+  'feedback/Dialog', 'feedback/Toast', 'feedback/Tooltip', 'feedback/Alert', 'feedback/EmptyState',
+  'feedback/HelpFeedbackPanel', 'feedback/FeedbackWidget',
   'navigation/Tabs', 'navigation/Sidebar', 'navigation/Menu', 'navigation/SettingsButton',
-  'progress/ProgressBar',
+  'progress/ProgressBar', 'progress/ProgressRing',
 ];
 const TOKENS = ['colors', 'typography', 'spacing', 'effects'];
 

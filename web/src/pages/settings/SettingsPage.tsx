@@ -9,6 +9,7 @@ import { DatabaseSwitch } from '../../components/DatabaseSwitch';
 import { EmailUpdates } from '../../components/EmailUpdates';
 import { Loading } from '../../components/Loading';
 import { Notice } from '../../components/Notice';
+import { HelpFeedbackSection } from '../../feedback/HelpFeedbackSection';
 import { PageHeader } from '../../components/PageHeader';
 import { useDocumentTitle } from '../../components/useDocumentTitle';
 import { Badge, Button, Card, DataTable, Input, Sidebar, type DataColumn } from '../../ui';
@@ -22,6 +23,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'cloudflare', label: 'Cloudflare', icon: '☁' },
   { id: 'email', label: 'Email', icon: '✉' },
   { id: 'database', label: 'Database', icon: '▤' },
+  { id: 'help', label: 'Help & Feedback', icon: '?' },
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
@@ -235,6 +237,15 @@ export function SettingsPage() {
             <h2>Database</h2>
             <DatabaseSwitch databases={api.database} provisioning={api.databaseProvisioning} offerChoice
               onSwitched={() => notify('StageZero is now on PostgreSQL', 'success')} />
+          </div>
+        </Card>
+      ) : null}
+
+      {section === 'help' ? (
+        <Card>
+          <div className="sz-stack">
+            <h2>Help &amp; Feedback</h2>
+            <HelpFeedbackSection />
           </div>
         </Card>
       ) : null}

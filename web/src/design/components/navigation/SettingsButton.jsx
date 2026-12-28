@@ -47,7 +47,7 @@ export function SettingsButton({
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           border: 'none', borderRadius: 'var(--cl-radius-sm)', cursor: 'pointer', textDecoration: 'none',
           background: selected ? 'var(--cl-primary-glow)' : hover ? 'var(--cl-surface)' : 'transparent',
-          color: selected ? 'var(--cl-primary-text)' : hover ? 'var(--cl-text)' : 'var(--cl-text-muted)',
+          color: selected ? 'var(--cl-text)' : hover ? 'var(--cl-text)' : 'var(--cl-text-muted)',
           transition: 'background var(--cl-dur-fast) var(--cl-ease), color var(--cl-dur-fast) var(--cl-ease)',
           ...style,
         }}

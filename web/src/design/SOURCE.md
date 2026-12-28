@@ -1,6 +1,6 @@
 # Vendored from Platform-Design
 
-Copied verbatim from `CodeLifter-Platform/Platform-Design` at `0cebb9f` by
+Copied verbatim from `CodeLifter-Platform/Platform-Design` at `f8dfb85` by
 `npm run design:sync`. **Do not edit these files**: change the design project, re-export
 it to Platform-Design, then sync again. `npm run design:check` fails on any drift.
 
@@ -20,6 +20,8 @@ it to Platform-Design, then sync again. `npm run design:check` fails on any drif
 - `components/forms/Segmented.d.ts`
 - `components/forms/FileDrop.jsx`
 - `components/forms/FileDrop.d.ts`
+- `components/forms/StarRating.jsx`
+- `components/forms/StarRating.d.ts`
 - `components/data/Card.jsx`
 - `components/data/Card.d.ts`
 - `components/data/Badge.jsx`
@@ -32,12 +34,22 @@ it to Platform-Design, then sync again. `npm run design:check` fails on any drif
 - `components/data/DataTable.d.ts`
 - `components/data/FileBrowser.jsx`
 - `components/data/FileBrowser.d.ts`
+- `components/data/Disclosure.jsx`
+- `components/data/Disclosure.d.ts`
 - `components/feedback/Dialog.jsx`
 - `components/feedback/Dialog.d.ts`
 - `components/feedback/Toast.jsx`
 - `components/feedback/Toast.d.ts`
 - `components/feedback/Tooltip.jsx`
 - `components/feedback/Tooltip.d.ts`
+- `components/feedback/Alert.jsx`
+- `components/feedback/Alert.d.ts`
+- `components/feedback/EmptyState.jsx`
+- `components/feedback/EmptyState.d.ts`
+- `components/feedback/HelpFeedbackPanel.jsx`
+- `components/feedback/HelpFeedbackPanel.d.ts`
+- `components/feedback/FeedbackWidget.jsx`
+- `components/feedback/FeedbackWidget.d.ts`
 - `components/navigation/Tabs.jsx`
 - `components/navigation/Tabs.d.ts`
 - `components/navigation/Sidebar.jsx`
@@ -48,6 +60,8 @@ it to Platform-Design, then sync again. `npm run design:check` fails on any drif
 - `components/navigation/SettingsButton.d.ts`
 - `components/progress/ProgressBar.jsx`
 - `components/progress/ProgressBar.d.ts`
+- `components/progress/ProgressRing.jsx`
+- `components/progress/ProgressRing.d.ts`
 - `tokens/colors.css`
 - `tokens/typography.css`
 - `tokens/spacing.css`

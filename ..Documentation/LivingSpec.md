@@ -156,6 +156,26 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
   off; the inbox is the credential, so StageZero stores nothing for it and the request
   carries only the signed-in address. A blank `CodeLifter__SubscriptionsUrl` switches all
   of it off and hides it.
+- **Help & Feedback** (`web/src/feedback/`, `Api/FeedbackEndpoints.cs`,
+  `Services/Feedback/`). The bug icon in the top bar and **Settings → Help & Feedback** open
+  the design system's panel: current known issues, a bug report or feature request form that
+  shows its diagnostics before anything is sent, and a reset of this browser's preferences
+  (theme and sidebar; never the operator's data). Reports go to StageZero's public board
+  through `codelifter.net/api/feedback`. The browser never holds the token: it posts to
+  `POST /api/feedback` and StageZero's server relays it, with the token compiled into the
+  build (`FEEDBACK_TOKEN`). A build without one can only copy a report. No email, hostname,
+  IP address or token is attached. A report that can't be sent waits in the browser's outbox
+  and is retried while someone is signed in; a failed read of known issues says it
+  couldn't check, never that there are none. A blank `CodeLifter__SubscriptionsUrl` stops
+  the server from contacting the site at all.
+- **Crash reports** (`web/src/feedback/CrashScreen.tsx`, `crash.ts`). When a page fails to
+  render, the error screen itself asks whether to send a report. It shows all of the report
+  first and sends only on **Send report**, through the same relay and outbox. The report has
+  the error's type, function names, the bundle's file name with line and column, the version,
+  the operating system and the browser's major version. It never has the error's message, a
+  URL or a path. Never seen, by design: a tab the browser killed, a page that never loaded, a
+  failed event handler or promise that left the page working, and exceptions on the server,
+  which stay in its own log with a reference.
 - **The API refuses anyone not signed in.** Every `/api/ip`, `/api/dns`, `/api/tunnel` and
   `/api/settings` route answers 401 without the cookie (tested route by route, and that no 401 body carries
   the IP). Only `/api/auth/*` and `/healthz` are open, and `GET /api/auth/session` says
@@ -217,7 +237,7 @@ Three projects and a web app:
 
 - **`StageZero/`** — the ASP.NET Core host. `Api/` holds the HTTP surface: thin minimal-API
   endpoint groups (`AuthEndpoints`, `IpEndpoints`, `DnsEndpoints`, `TunnelEndpoints`,
-  `StorageEndpoints`, `SettingsEndpoints`, `DatabaseEndpoints`) that
+  `StorageEndpoints`, `SettingsEndpoints`, `DatabaseEndpoints`, `FeedbackEndpoints`) that
   bind a request, call a service and shape the response; `Session.cs` (cookie auth and the
   per-request user check); `ApiPipeline.cs` (JSON conventions, the request-header guard,
   `no-store`, problem details); `SpaHosting.cs` (static files and the deep-link fallback).
@@ -228,7 +248,7 @@ Three projects and a web app:
   `StageZero/wwwroot`. `src/api/client.ts` is the only way it talks to the API;
   `src/app/` holds the session, guards, shell and toasts; `src/pages/` the screens. Settings
   (`pages/settings/SettingsPage.tsx`) is wide (80% of the content width) with a section nav on
-  the left — Cloudflare, Email, Database — showing one section at a time; `?section=` opens one.
+  the left — Cloudflare, Email, Database, Help & Feedback — showing one section at a time; `?section=` opens one.
   UI is built only from the CodeLifter Design System, vendored verbatim in `src/design/`
   (`npm run design:sync` copies it from the sibling `Platform-Design` checkout, and
   `design:check` fails CI on drift) and imported through `src/ui.ts`. A table row's actions
@@ -371,13 +391,14 @@ the `SingleCloudflareCredential` migration keeps the tunnel's (with its account)
 enabled provider's, then drops the per-provider and tunnel token columns and the tunnel's
 account column. Its `Down` hands the token back to the tunnel and every provider. Access service-token client secrets are never persisted. The theme choice
 and the sidebar's collapsed state live in the browser's `localStorage` (`stagezero.theme`,
-`stagezero.sidebar`), not on the server. The session is a cookie holding the user id and a
+`stagezero.sidebar`), not on the server, and so do feedback and crash reports waiting to be
+sent (`stagezero.feedback.outbox`). The session is a cookie holding the user id and a
 credentials stamp, encrypted with the same key ring; no session state is kept server-side.
 
 ## External services
 
-Cloudflare (DNS, Tunnel, Access, R2), a public-IP lookup, codelifter.net (install registration
-and optional email signups), NuGet.org and GitHub Packages for the library, and codelifter.net for release
+Cloudflare (DNS, Tunnel, Access, R2), a public-IP lookup, codelifter.net (install registration,
+optional email signups, and feedback and crash reports), NuGet.org and GitHub Packages for the library, and codelifter.net for release
 notes. Canonical inventory: [`SERVICES.md`](../SERVICES.md).
 
 ## Platform matrix
@@ -396,6 +417,12 @@ GitHub-hosted runners.
 
 ## Known gaps
 
+- **Feedback can't be sent yet.** `stagezero` has to be registered on codelifter.net and its
+  token stored as `FEEDBACK_TOKEN` in `APP-StageZero/ci`. Until then builds warn, and Help &
+  Feedback and the crash screen can only copy a report.
+- **The feedback form's first step promises more than it attaches.** The design system's
+  `FeedbackWidget` says an account and a screenshot are attached; StageZero sends neither,
+  and the review step shows what is really sent. The wording belongs in Platform-Design.
 - **The first-run database test reaches any host.** Until the admin exists, anyone who can
   open the install can make it try a PostgreSQL connection to a host and port of their
   choosing (`/api/setup/database/test`), and point it at a database. That is the same trust
@@ -431,9 +458,9 @@ GitHub-hosted runners.
 - **Not published anywhere yet.** CI (`build.yml`) builds and tests the API, the web app and
   the container on every push, but nothing releases the app or pushes an image (audit items
   1.5 and 1.6); the install path is clone and build.
-- **The design system has no inline alert.** `web/src/components/Notice.tsx` composes Card
-  + StatusDot for the info/warning/error notices the screens need. An `Alert` (or
-  `Callout`) component should be added to Platform-Design and replace it. Three smaller
+- **`Notice` predates the design system's `Alert`.** `web/src/components/Notice.tsx` composes
+  Card + StatusDot for the info/warning/error notices the screens need. `Alert` now exists
+  and is vendored (the crash screen uses it), and should replace `Notice`. Three smaller
   design-system issues surfaced too, worked around in StageZero without editing the
   vendored files: `StatusDot` without a label renders as a sizeless inline span (Notice
   wraps it in a flex box); `Switch` accepts no label or `aria-label` (StageZero wraps each

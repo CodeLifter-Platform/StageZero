@@ -25,3 +25,8 @@ export { FileDrop, describeRejections, formatBytes } from './design/components/f
 export type { RejectedFile } from './design/components/forms/FileDrop';
 export { FileBrowser, joinPath, parentPath } from './design/components/data/FileBrowser';
 export type { FileEntry } from './design/components/data/FileBrowser';
+export { Alert } from './design/components/feedback/Alert';
+export { HelpFeedbackPanel } from './design/components/feedback/HelpFeedbackPanel';
+export type { HelpReset, KnownIssue, KnownIssuesState } from './design/components/feedback/HelpFeedbackPanel';
+export { FeedbackWidget } from './design/components/feedback/FeedbackWidget';
+export type { FeedbackPayload } from './design/components/feedback/FeedbackWidget';
