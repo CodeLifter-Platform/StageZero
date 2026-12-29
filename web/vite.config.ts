@@ -12,6 +12,9 @@ const pollWatch = process.env.STAGEZERO_WATCH_POLL === 'true';
 
 export default defineConfig({
   plugins: [react()],
+  // Keeps function names through minification, so a crash report's calls (src/feedback/crash.ts)
+  // read the same from one release to the next. The source is public, so this gives nothing away.
+  esbuild: { keepNames: true },
   build: {
     outDir: '../StageZero/wwwroot',
     emptyOutDir: true,

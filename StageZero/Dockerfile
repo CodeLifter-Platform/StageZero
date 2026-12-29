@@ -44,6 +44,9 @@ WORKDIR /src/web
 COPY ["web/package.json", "web/package-lock.json", "./"]
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# Shown in Help & Feedback and sent with a report; the same version the API is built with.
+ARG APP_VERSION=0.0.0-dev
+ENV VITE_APP_VERSION=$APP_VERSION
 RUN npx tsc -b && npx vite build --outDir /web/wwwroot --emptyOutDir
 
 # ── Build ───────────────────────────────────────────────────────────
@@ -67,8 +70,16 @@ FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
 # The release version, compiled in (CI passes the one computed from the git tags).
 ARG APP_VERSION=0.0.0-dev
-RUN dotnet publish "StageZero/StageZero.csproj" -c "$BUILD_CONFIGURATION" -o /app/publish /p:UseAppHost=false \
-    /p:Version="$APP_VERSION" /p:InformationalVersion="$APP_VERSION"
+# The feedback token (StageZero.csproj) arrives as a build secret, so it is in no build argument,
+# environment or image history. It is in StageZero.dll, as in every app that ships one; it can
+# only file StageZero's feedback. A build given a token that did not take fails here, before
+# anything is pushed. No secret, as in CI's test build or yours: the app can't send reports.
+RUN --mount=type=secret,id=feedback_token \
+    FEEDBACK_TOKEN="$(cat /run/secrets/feedback_token 2>/dev/null || true)"; export FEEDBACK_TOKEN; \
+    dotnet publish "StageZero/StageZero.csproj" -c "$BUILD_CONFIGURATION" -o /app/publish /p:UseAppHost=false \
+    /p:Version="$APP_VERSION" /p:InformationalVersion="$APP_VERSION" \
+    && { [ -z "$FEEDBACK_TOKEN" ] || grep -qF -- "$FEEDBACK_TOKEN" /app/publish/StageZero.dll \
+         || { echo "StageZero.dll does not carry the feedback token it was given." >&2; exit 1; }; }
 COPY --from=web /web/wwwroot /app/publish/wwwroot
 
 # ── debug: what docker-compose.debug.yml runs ───────────────────────

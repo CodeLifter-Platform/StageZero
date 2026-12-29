@@ -5,7 +5,7 @@ file in the same change that adds, removes, or reconfigures a service. Platform-
 map: `Platform-Standards/services/registry.md` (sibling repo,
 github.com/CodeLifter-Platform/Platform-Standards).
 
-Last reviewed: 2026-11-16.
+Last reviewed: 2026-12-28.
 
 ## 1Password (CI values)
 
@@ -14,7 +14,8 @@ Last reviewed: 2026-11-16.
   `.github/actions/op-load` (a copy of `Platform-Standards/actions/op-load`: this repo is
   public and cannot use actions from the private standards repo). The field label is the
   env var's name: `RELEASE_DEPLOY_KEY`, `DOCKERHUB_USERNAME` (plain), `DOCKERHUB_TOKEN`,
-  `DOCKERHUB_IMAGE` (plain), `NUGET_API_KEY`, `RELEASE_NOTES_TOKEN`.
+  `DOCKERHUB_IMAGE` (plain), `NUGET_API_KEY`, `RELEASE_NOTES_TOKEN`,
+  `FEEDBACK_TOKEN`.
 - **Managed at:** the repo's one GitHub secret, `OP_SA_APP`: the token of service account
   `SA-APP-StageZero`, read-only on `APP-StageZero`. StageZero never signs, so it never reads
   the org's `OP_SA_ORGANIZATION`. Standard: `Platform-Standards/services/secrets.md`.
@@ -157,7 +158,21 @@ Last reviewed: 2026-11-16.
   - No token on any of them: both endpoints are public by design and rate-limited on the site.
 - **Managed at:** codelifter.net (CodeLifter.Net repo, `NEWSLETTER.md` → App users, In-app
   subscriptions and Managing lists from an emailed link). The app id must exist in the site's `apps` registry. A blank
-  `CodeLifter__SubscriptionsUrl` switches both off.
+  `CodeLifter__SubscriptionsUrl` switches both off, and the feedback API below with them.
+
+## Feedback API (codelifter.net)
+
+- **Usage:** Help & Feedback and crash reports. StageZero's server relays each report to
+  `POST https://codelifter.net/api/feedback` as app `stagezero`, and reads the known issues
+  from the same site without a token (`StageZero/Services/Feedback/FeedbackRelay.cs`). Only
+  what a signed-in person chose to send leaves the install.
+- **Managed at:** the `FEEDBACK_TOKEN` field of `APP-StageZero/ci`, this app's own token,
+  minted on the site once `stagezero` is registered there. `build.yml` passes it to the image
+  build as a BuildKit secret and it is compiled into `StageZero.dll`. The image is public, so
+  the token can be extracted, as from any shipped app: it can only file StageZero feedback.
+  Rotate it by minting a new one and releasing.
+- **Fails soft:** no token means a warning annotation and a build that can only copy a report.
+- **Detail:** `Platform-Standards/process/feedback.md`.
 
 ## Release notes API (codelifter.net)
 

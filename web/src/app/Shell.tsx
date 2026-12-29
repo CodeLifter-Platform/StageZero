@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, SettingsButton, Sidebar } from '../ui';
 import { IpChip } from './IpChip';
+import { HelpFeedbackButton } from '../feedback/HelpFeedbackButton';
 import { ThemeToggle } from './ThemeToggle';
+import { onPreferencesReset, SIDEBAR_KEY } from './preferences';
 import { useSession } from './session';
-
-const SIDEBAR_KEY = 'stagezero.sidebar';
 
 export const NAV = [
   { id: '/', label: 'Home', icon: '⌂' },
@@ -36,6 +36,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  useEffect(() => onPreferencesReset(() => setCollapsed(readCollapsed())), []);
 
   const toggleCollapsed = () => setCollapsed((c) => {
     try { localStorage.setItem(SIDEBAR_KEY, c ? 'expanded' : 'collapsed'); } catch { /* storage unavailable */ }
@@ -56,6 +57,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="sz-topbar">
           <IpChip />
           <span className="sz-spacer" />
+          <HelpFeedbackButton />
           <ThemeToggle />
           <span className="sz-topbar-user" title="Signed in as">{info?.user?.email}</span>
           <Button variant="ghost" size="sm" onClick={async () => { await signOut(); navigate('/login'); }}>Sign out</Button>

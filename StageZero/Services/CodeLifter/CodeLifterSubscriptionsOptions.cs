@@ -4,8 +4,8 @@ namespace StageZero.Services.CodeLifter;
 
 /// <summary>
 /// Where StageZero talks to codelifter.net: the first-run registration, the email
-/// options on Settings and the manage link. Read from the <c>CodeLifter</c> configuration section
-/// (<c>CodeLifter__SubscriptionsUrl</c> in <c>.env</c>). A blank URL turns both off
+/// options on Settings, the manage link and Help &amp; Feedback. Read from the <c>CodeLifter</c> configuration section
+/// (<c>CodeLifter__SubscriptionsUrl</c> in <c>.env</c>). A blank URL turns all of it off
 /// entirely, for a fork or an air-gapped install.
 /// </summary>
 public sealed class CodeLifterSubscriptionsOptions
@@ -28,6 +28,9 @@ public sealed class CodeLifterSubscriptionsOptions
 
     /// <summary>The manage-link endpoint on the same site, or null when off.</summary>
     public Uri? ManageLinkUrl => Enabled ? new Uri(new Uri(SubscriptionsUrl!), "/api/subscriptions/manage-link") : null;
+
+    /// <summary>The site itself, or null when off. Help &amp; Feedback reads and posts under it.</summary>
+    public Uri? SiteUrl => Enabled ? new Uri(new Uri(SubscriptionsUrl!), "/") : null;
 
     public static CodeLifterSubscriptionsOptions FromConfiguration(IConfiguration configuration)
     {

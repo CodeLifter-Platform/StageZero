@@ -69,6 +69,11 @@ p { margin: 0; }
 .sz-auth-body { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: var(--cl-space-3xl) var(--cl-space-md); }
 .sz-auth-card { width: 100%; max-width: 440px; }
 
+/* ── the screen that replaces a page that failed ── */
+.sz-crash { min-height: 100%; display: flex; justify-content: center; align-items: flex-start; padding: var(--cl-space-3xl) var(--cl-space-md); }
+.sz-crash > * { width: 100%; max-width: 760px; }
+.sz-crash-report { max-height: 320px; overflow: auto; }
+
 /* ── building blocks ── */
 .sz-stack { display: flex; flex-direction: column; gap: var(--cl-stack); }
 .sz-stack-sm { display: flex; flex-direction: column; gap: var(--cl-space-xs); }

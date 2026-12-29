@@ -314,14 +314,15 @@ jobs:
           sparse-checkout: .github/actions/op-load
           persist-credentials: false
 
-      # APP-StageZero/ci. No OP_SA_APP: the step warns, loads nothing, and the Docker Hub
-      # mirror below is skipped with a warning (GHCR needs only GITHUB_TOKEN).
-      - name: Load the Docker Hub mirror from 1Password
+      # APP-StageZero/ci. No OP_SA_APP: the step warns, loads nothing, the Docker Hub mirror
+      # below is skipped with a warning (GHCR needs only GITHUB_TOKEN), and the image can't
+      # send feedback reports.
+      - name: Load the Docker Hub mirror and the feedback token from 1Password
         uses: ./.op-load/.github/actions/op-load
         with:
           token: ${{ secrets.OP_SA_APP }}
           vault: APP-StageZero
-          fields: DOCKERHUB_TOKEN
+          fields: DOCKERHUB_TOKEN FEEDBACK_TOKEN
           plain: DOCKERHUB_USERNAME DOCKERHUB_IMAGE
           optional: 'true'
 
@@ -334,6 +335,12 @@ jobs:
             echo "HAS_DOCKERHUB=true" >> "$GITHUB_ENV"
           else
             echo "HAS_DOCKERHUB=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Feedback token configured?
+        run: |
+          if [ -z "${FEEDBACK_TOKEN:-}" ]; then
+            echo "::warning::No FEEDBACK_TOKEN: this build cannot send feedback reports."
           fi
 
       - uses: docker/setup-qemu-action@v3
@@ -389,6 +396,9 @@ jobs:
           push: true
           tags: ${{ steps.tags.outputs.tags }}
           build-args: APP_VERSION=${{ env.APP_VERSION }}
+          # A build secret, never a build argument: arguments are in the image's history and
+          # its public provenance. The Dockerfile fails the build if it did not take.
+          secret-envs: feedback_token=FEEDBACK_TOKEN
           labels: |
             org.opencontainers.image.title=StageZero
             org.opencontainers.image.description=Dynamic DNS, Cloudflare Tunnels and Access for services on your own network

@@ -10,17 +10,24 @@ import type {
   SaveRouteResult, ServiceTokenInfo, SessionInfo, SessionUser, SetupResult, SetupView, StorageOptions, TunnelConfig, TunnelRoute,
   TunnelRouteInput
 } from './types';
+import type { KnownIssue } from '../ui';
+import type { Report } from '../feedback/report';
 
 export class ApiError extends Error {
   readonly status: number;
   /** The server's trace reference for a 500, to find the failure in its log. */
   readonly reference: string | undefined;
+  /** Why a feedback report was refused (StageZero/Api/FeedbackEndpoints.cs). */
+  readonly reason: string | undefined;
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor(status: number, message: string, reference?: string) {
+  constructor(status: number, message: string, reference?: string, reason?: string, retryAfterSeconds?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.reference = reference;
+    this.reason = reason;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 
   /** The session is gone (signed out elsewhere, password changed, locked). */
@@ -42,10 +49,14 @@ export function onSessionLost(listener: Listener): () => void {
 async function toError(response: Response): Promise<ApiError> {
   let title: string | undefined;
   let reference: string | undefined;
+  let reason: string | undefined;
+  const wait = Number(response.headers.get('Retry-After') ?? '');
+  const retryAfter = wait > 0 ? wait : undefined;
   try {
-    const body = await response.json() as { title?: string; traceId?: string };
+    const body = await response.json() as { title?: string; traceId?: string; reason?: string };
     title = body.title;
     reference = body.traceId;
+    reason = body.reason;
   } catch {
     // Not a problem document (a proxy page, a dropped connection).
   }
@@ -53,9 +64,9 @@ async function toError(response: Response): Promise<ApiError> {
   if (response.status >= 500 && response.status !== 502) {
     const message = 'StageZero hit an unexpected error. Your DNS records and tunnel routes are unaffected; '
       + 'try again, and if it keeps happening, the server log has the details.';
-    return new ApiError(response.status, message, reference);
+    return new ApiError(response.status, message, reference, reason, retryAfter);
   }
-  return new ApiError(response.status, title ?? `Request failed (${response.status}).`, reference);
+  return new ApiError(response.status, title ?? `Request failed (${response.status}).`, reference, reason, retryAfter);
 }
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -226,6 +237,11 @@ export const api = {
     createCredential: (input: CreateCredentialInput) => post<CreatedCredential>('/api/storage/credentials', input),
     rollCredential: (id: string) => post<CreatedCredential>(`/api/storage/credentials/${encodeURIComponent(id)}/roll`),
     deleteCredential: (id: string) => del<undefined>(`/api/storage/credentials/${encodeURIComponent(id)}`),
+  },
+  /** Help & Feedback. The page never talks to codelifter.net and never holds the feedback token. */
+  feedback: {
+    knownIssues: () => get<{ items: KnownIssue[]; boardUrl: string | null }>('/api/feedback/known-issues'),
+    send: (report: Report) => post<{ id: string | null; url: string | null }>('/api/feedback', report),
   },
   database: databaseApi('/api/settings/database'),
   /** The same calls on the first-run page, open only while no user exists. */
