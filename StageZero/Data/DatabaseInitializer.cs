@@ -22,9 +22,9 @@ namespace StageZero.Data;
 /// <para>
 /// The migrations were regenerated once (September 2026), so an install migrated by the
 /// earlier set has a history naming none of today's migrations. It is adopted the same way,
-/// but at the <b>latest</b> migration: its schema and data already went through every change
-/// the current migrations describe, and replaying them would undo some (a renamed column
-/// would come back empty).
+/// but at <see cref="CaseInsensitiveEmailMigration"/>: its schema and data already went
+/// through every change up to there, and replaying those would undo some (a renamed column
+/// would come back empty). Migrations after it run as usual.
 /// </para>
 /// </summary>
 public static class DatabaseInitializer
@@ -110,7 +110,8 @@ public static class DatabaseInitializer
 
 /// <summary>
 /// Converts a pre-migrations database into one at <see cref="DatabaseInitializer.BaselineMigration"/>,
-/// or one migrated by the retired migration set into one at the latest migration.
+/// or one migrated by the retired migration set into one at the schema that set ended on; the
+/// migrations after that run as usual.
 /// Nothing is changed in place: the legacy file is only renamed once its copy is complete,
 /// so a failure leaves it exactly as it was.
 /// </summary>
@@ -126,7 +127,8 @@ internal static class LegacyDatabaseAdopter
             return null;
         }
 
-        string? targetMigration = DatabaseInitializer.BaselineMigration;
+        var targetMigration = DatabaseInitializer.BaselineMigration;
+        var retiredSet = false;
 
         await using (var legacy = Open(databasePath))
         {
@@ -144,17 +146,20 @@ internal static class LegacyDatabaseAdopter
                     return null;
                 }
 
-                targetMigration = null; // the retired set: already at today's schema
+                // The retired set ended at this schema. Later migrations still have to run on
+                // it, since they can move data as well as change columns.
+                targetMigration = DatabaseInitializer.CaseInsensitiveEmailMigration;
+                retiredSet = true;
             }
 
             // Fold the WAL into the main file so the copy and the backup are complete.
             await ExecuteAsync(legacy, "PRAGMA wal_checkpoint(TRUNCATE);", cancellationToken);
         }
 
-        if (targetMigration is null)
+        if (retiredSet)
         {
             logger.LogWarning(
-                "Database {DatabasePath} was migrated by a retired migration set; adopting it at the latest schema",
+                "Database {DatabasePath} was migrated by a retired migration set; adopting it at the schema that set ended on",
                 databasePath);
         }
         else
@@ -188,12 +193,12 @@ internal static class LegacyDatabaseAdopter
     }
 
     /// <summary>
-    /// Builds the schema at <paramref name="targetMigration"/> (null: the latest) and returns
+    /// Builds the schema at <paramref name="targetMigration"/> and returns
     /// each column's CLR type, which decides what a required column the legacy database lacks
     /// gets filled with.
     /// </summary>
     private static async Task<Dictionary<(string Table, string Column), Type>> CreateBaselineAsync(
-        string path, string? targetMigration, CancellationToken cancellationToken)
+        string path, string targetMigration, CancellationToken cancellationToken)
     {
         await using var fresh = DatabaseInitializer.CreateContext(path);
         await fresh.GetService<IMigrator>().MigrateAsync(targetMigration, cancellationToken);

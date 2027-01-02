@@ -80,7 +80,7 @@ describe('the storage page', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /^Actions for / }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Domains' }));
+    await userEvent.click(await within(screen.getByRole('main')).findByRole('button', { name: 'Domains' }));
     expect(await screen.findByText('pub-media.r2.dev', { exact: false })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/^Hostname/), 'cdn.example.com');
     await userEvent.selectOptions(screen.getByLabelText(/^Minimum TLS/), '1.2');

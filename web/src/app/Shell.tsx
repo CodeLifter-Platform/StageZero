@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, SettingsButton, Sidebar } from '../ui';
+import { DomainPicker } from './DomainPicker';
 import { IpChip } from './IpChip';
 import { HelpFeedbackButton } from '../feedback/HelpFeedbackButton';
 import { ThemeToggle } from './ThemeToggle';
@@ -10,6 +11,7 @@ import { useSession } from './session';
 export const NAV = [
   { id: '/', label: 'Home', icon: '⌂' },
   { id: '/ip-monitor', label: 'IP Monitor', icon: '◎' },
+  { id: '/domains', label: 'Domains', icon: '◇' },
   { id: '/dns-config', label: 'DNS Configuration', icon: '⇄' },
   { id: '/tunnel-settings', label: 'Tunnel Setup', icon: '∩' },
   { id: '/tunnel-routes', label: 'Tunnel Routes', icon: '⑂' },
@@ -55,6 +57,7 @@ export function Shell({ children }: { children: ReactNode }) {
       />
       <div className="sz-main">
         <header className="sz-topbar">
+          <DomainPicker />
           <IpChip />
           <span className="sz-spacer" />
           <HelpFeedbackButton />

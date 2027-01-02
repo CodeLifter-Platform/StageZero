@@ -1,5 +1,6 @@
 using Lifted.BlazorAuth.Basic.DataAdapters;
 using StageZero.DataAdapters.Settings;
+using StageZero.DataAdapters.TunnelConfigs;
 using StageZero.DataAdapters.TunnelRoutes;
 using StageZero.Models;
 using StageZero.Services.Access;
@@ -17,11 +18,15 @@ namespace StageZero.Services.Tunnel;
 /// </summary>
 public interface ITunnelRouteService
 {
-    Task<List<TunnelRoute>> GetRoutesAsync();
+    /// <summary>
+    /// A domain's routes, plus any no domain has claimed yet so they are never out of sight.
+    /// Every route when no domain is named.
+    /// </summary>
+    Task<List<TunnelRoute>> GetRoutesAsync(string? zoneId = null);
     Task<TunnelRoute?> GetRouteAsync(int id);
 
-    /// <summary>The tunnel the routes publish through, or null until setup has run.</summary>
-    Task<ResolvedTunnelConfig?> GetTunnelAsync();
+    /// <summary>The tunnel a domain's routes publish through, or null until setup has run for it.</summary>
+    Task<ResolvedTunnelConfig?> GetTunnelAsync(string? zoneId = null);
 
     /// <summary>
     /// The access section a brand new hostname starts with: identity mode allowing the
@@ -93,6 +98,7 @@ public class TunnelRouteService : ITunnelRouteService
     private readonly ILogger<TunnelRouteService> _logger;
     private readonly ITunnelRouteReader _routeReader;
     private readonly ITunnelRouteWriter _routeWriter;
+    private readonly ITunnelConfigReader _configReader;
     private readonly ITunnelSyncService _syncService;
     private readonly IAccessProvisioningService _accessProvisioning;
     private readonly ISettingsReader _settingsReader;
@@ -102,6 +108,7 @@ public class TunnelRouteService : ITunnelRouteService
         ILogger<TunnelRouteService> logger,
         ITunnelRouteReader routeReader,
         ITunnelRouteWriter routeWriter,
+        ITunnelConfigReader configReader,
         ITunnelSyncService syncService,
         IAccessProvisioningService accessProvisioning,
         ISettingsReader settingsReader,
@@ -110,17 +117,24 @@ public class TunnelRouteService : ITunnelRouteService
         _logger = logger;
         _routeReader = routeReader;
         _routeWriter = routeWriter;
+        _configReader = configReader;
         _syncService = syncService;
         _accessProvisioning = accessProvisioning;
         _settingsReader = settingsReader;
         _userReader = userReader;
     }
 
-    public Task<List<TunnelRoute>> GetRoutesAsync() => _routeReader.GetAllAsync();
+    public async Task<List<TunnelRoute>> GetRoutesAsync(string? zoneId = null)
+    {
+        var routes = await _routeReader.GetAllAsync();
+        return zoneId is null
+            ? routes
+            : routes.Where(r => r.CloudflareZoneId is null || r.CloudflareZoneId == zoneId).ToList();
+    }
 
     public Task<TunnelRoute?> GetRouteAsync(int id) => _routeReader.GetByIdAsync(id);
 
-    public Task<ResolvedTunnelConfig?> GetTunnelAsync() => _syncService.GetResolvedConfigAsync();
+    public Task<ResolvedTunnelConfig?> GetTunnelAsync(string? zoneId = null) => _syncService.GetResolvedConfigAsync(zoneId);
 
     public async Task<RouteAccessSettings> BuildDefaultAccessAsync()
     {
@@ -168,7 +182,9 @@ public class TunnelRouteService : ITunnelRouteService
             route = new TunnelRoute();
         }
 
+        var previousName = route.DomainName;
         Apply(route, input);
+        await AssignDomainAsync(route, previousName);
 
         var duplicate = await _routeReader.GetByDomainAsync(route.DomainName);
         if (duplicate is not null && duplicate.Id != route.Id)
@@ -207,6 +223,38 @@ public class TunnelRouteService : ITunnelRouteService
             _logger.LogError(ex, "Failed to sync tunnel route {DomainName}", route.DomainName);
             throw new UserFacingException($"Could not save the route: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// Works out which domain the hostname belongs to, from the hostname: the most specific
+    /// domain with a tunnel. Never taken from the caller, so a CNAME can't be written to the
+    /// wrong zone. A route whose hostname isn't changing keeps the domain it has.
+    /// </summary>
+    private async Task AssignDomainAsync(TunnelRoute route, string previousName)
+    {
+        if (route.CloudflareZoneId is not null && route.DomainName == previousName) return;
+
+        var domains = await _configReader.GetAllAsync();
+        // Before any setup the route is kept for later; the sync says what is missing.
+        if (domains.Count == 0) return;
+
+        var domain = DomainNames.MostSpecific(route.DomainName, domains, d => d.CloudflareZoneName)
+                     // A tunnel saved without its zone's name can't be matched, so it isn't ruled out.
+                     ?? domains.FirstOrDefault(d => string.IsNullOrWhiteSpace(d.CloudflareZoneName))
+                     ?? throw new UserFacingException(
+                         $"'{route.DomainName}' isn't in a domain with a tunnel "
+                         + $"({string.Join(", ", domains.Select(d => d.CloudflareZoneName ?? d.CloudflareZoneId))}). "
+                         + "Complete Tunnel Setup for its domain first.");
+
+        // Moving would leave the old hostname on the old domain's tunnel and DNS with its
+        // Access policy gone to the new one.
+        if (route.CloudflareZoneId is not null && route.CloudflareZoneId != domain.CloudflareZoneId)
+        {
+            throw new UserFacingException(
+                "A route can't move to another domain. Delete it and add one for the new hostname.");
+        }
+
+        route.CloudflareZoneId = domain.CloudflareZoneId;
     }
 
     /// <summary>
@@ -266,7 +314,7 @@ public class TunnelRouteService : ITunnelRouteService
             }
             else
             {
-                await _syncService.SyncAllRoutesAsync();
+                await _syncService.SyncDomainAsync(route.CloudflareZoneId);
             }
 
             _logger.LogInformation("Tunnel route {DomainName} is now {Status}",
@@ -301,7 +349,7 @@ public class TunnelRouteService : ITunnelRouteService
     {
         var route = await _routeReader.GetByIdAsync(id)
                     ?? throw UserFacingException.NotFound("That route no longer exists.");
-        var config = await _syncService.GetResolvedConfigAsync()
+        var config = (route.CloudflareZoneId is { } zoneId ? await _syncService.GetResolvedConfigAsync(zoneId) : null)
                      ?? throw UserFacingException.Conflict(
                          "Cloudflare Tunnel is not configured. Complete Tunnel Setup first.");
         try

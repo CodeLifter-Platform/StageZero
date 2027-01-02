@@ -24,6 +24,7 @@ public class SessionTests
         "/api/ip/history",
         "/api/ip/events",
         "/api/dns/providers",
+        "/api/domains",
         "/api/tunnel/config",
         "/api/tunnel/routes",
         "/api/tunnel/routes/defaults",

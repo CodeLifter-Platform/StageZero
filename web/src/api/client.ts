@@ -4,7 +4,7 @@
 // problem title: the server only ever puts text written for the operator there.
 import type {
   AccessStatus, AccountResult, AppCredential, BucketDomains, CreateCredentialInput, CreatedCredential, DownloadLink, ObjectListing, R2Object, CloudflareCredential, CloudflareDnsRecord, CloudflareZone, CreateBucketInput, CreatedPostgres,
-  CreatePostgresInput, CurrentIp, DatabaseStatus, DatabaseSwitchResult, DeleteRouteResult, DnsProvider, DnsRecord,
+  CreatePostgresInput, CurrentIp, DatabaseStatus, DatabaseSwitchResult, DeleteRouteResult, ManagedDomain, DnsProvider, DnsRecord,
   DnsRecordInput, EmailUpdateResult, EmailUpdates, IdentityProvider, ImportResult, IpGroup, PostgresDiscovery,
   CustomDomainInput, PostgresTarget, PostgresTestResult, R2Bucket, R2CustomDomain, R2ManagedDomain, RouteAccess, RoutesResult,
   SaveRouteResult, ServiceTokenInfo, SessionInfo, SessionUser, SetupResult, SetupView, StorageOptions, TunnelConfig, TunnelRoute,
@@ -146,6 +146,8 @@ const post = <T>(path: string, body: unknown = {}) => request<T>('POST', path, b
 const put = <T>(path: string, body: unknown) => request<T>('PUT', path, body);
 const del = <T>(path: string) => request<T>('DELETE', path);
 
+const zoneQuery = (zoneId?: string) => (zoneId ? `?zoneId=${encodeURIComponent(zoneId)}` : '');
+
 export const api = {
   auth: {
     session: () => get<SessionInfo>('/api/auth/session'),
@@ -166,6 +168,11 @@ export const api = {
     history: () => get<IpGroup[]>('/api/ip/history'),
     check: () => post<CurrentIp>('/api/ip/check'),
   },
+  domains: {
+    list: () => get<ManagedDomain[]>('/api/domains'),
+    add: (zoneId: string) => post<ManagedDomain>('/api/domains', { zoneId }),
+    remove: (zoneId: string) => del<undefined>(`/api/domains/${encodeURIComponent(zoneId)}`),
+  },
   dns: {
     providers: () => get<DnsProvider[]>('/api/dns/providers'),
     addProvider: (name: string, zoneId: string, isActive: boolean) =>
@@ -180,13 +187,14 @@ export const api = {
     importAll: (providerId: number) => post<ImportResult>(`/api/dns/providers/${providerId}/import`),
   },
   tunnel: {
-    config: () => get<{ config: TunnelConfig | null }>('/api/tunnel/config'),
+    config: (zoneId: string) => get<{ config: TunnelConfig | null }>(`/api/tunnel/config${zoneQuery(zoneId)}`),
     loadAccount: () => get<AccountResult>('/api/tunnel/account'),
     create: (zoneId: string, tunnelName: string) => post<SetupView>('/api/tunnel/create', { zoneId, tunnelName }),
     adopt: (zoneId: string, tunnelId: string) => post<SetupView>('/api/tunnel/adopt', { zoneId, tunnelId }),
-    connectorToken: () => post<{ connectorToken: string }>('/api/tunnel/connector-token'),
-    clear: () => del<undefined>('/api/tunnel/config'),
-    routes: () => get<RoutesResult>('/api/tunnel/routes'),
+    connectorToken: (zoneId: string) => post<{ connectorToken: string }>(`/api/tunnel/connector-token${zoneQuery(zoneId)}`),
+    clear: (zoneId: string) => del<undefined>(`/api/tunnel/config${zoneQuery(zoneId)}`),
+    /** One domain's routes, or every route. */
+    routes: (zoneId?: string) => get<RoutesResult>(`/api/tunnel/routes${zoneQuery(zoneId)}`),
     route: (id: number) => get<TunnelRoute>(`/api/tunnel/routes/${id}`),
     defaults: () => get<RouteAccess>('/api/tunnel/routes/defaults'),
     createRoute: (input: TunnelRouteInput) => post<SaveRouteResult>('/api/tunnel/routes', input),

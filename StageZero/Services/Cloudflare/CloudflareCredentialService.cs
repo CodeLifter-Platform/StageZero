@@ -310,13 +310,13 @@ public class CloudflareCredentialService : ICloudflareCredentialService
         string.Join(", ", accounts.Select(a => string.IsNullOrEmpty(a.Name) ? a.Id : $"{a.Name} ({a.Id})"));
 
     /// <summary>
-    /// A saved tunnel lives in one account; a token for another (or for none) would strand it,
-    /// so switching accounts means disconnecting the tunnel first.
+    /// Every saved tunnel lives in one account; a token for another (or for none) would strand it,
+    /// so switching accounts means disconnecting every domain's tunnel first.
     /// </summary>
     private async Task RequireSameTunnelAccountAsync(string? newAccountId)
     {
-        var tunnel = await _tunnelConfig.GetAsync();
-        if (tunnel is null || !tunnel.IsConfigured) return;
+        var tunnel = (await _tunnelConfig.GetAllAsync()).FirstOrDefault();
+        if (tunnel is null) return;
 
         var current = (await _reader.GetAsync())?.AccountId;
         if (current is null || string.Equals(current, newAccountId, StringComparison.OrdinalIgnoreCase)) return;

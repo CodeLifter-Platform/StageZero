@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { CloudflareZone, DnsProvider, DnsRecord } from '../../api/types';
+import type { DnsProvider, DnsRecord } from '../../api/types';
+import { useDomains } from '../../app/domains';
 import { groupRecords, importSummary, type GroupedRecord } from '../../app/dns';
 import { formatDateTime } from '../../app/format';
 import { useToast } from '../../app/toast';
@@ -23,11 +24,10 @@ export function DnsConfigPage() {
   useDocumentTitle('DNS Configuration');
   const notify = useToast();
   const navigate = useNavigate();
+  const { selected, refresh: refreshDomains } = useDomains();
   const [providers, setProviders] = useState<DnsProvider[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showAllCnames, setShowAllCnames] = useState(false);
-  const [hasToken, setHasToken] = useState<boolean | null>(null);
-  const [zones, setZones] = useState<CloudflareZone[] | null>(null);
   const [addingRecordTo, setAddingRecordTo] = useState<DnsProvider | null>(null);
   const [editing, setEditing] = useState<DnsRecord | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -43,27 +43,18 @@ export function DnsConfigPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    api.settings.cloudflare()
-      .then((c) => setHasToken(c.status.isConfigured && c.status.isReadable))
-      .catch(() => setHasToken(null));
-  }, []);
 
   const act = async (key: string, work: () => Promise<void>) => {
     setBusy(key);
     try { await work(); } catch (err) { notify((err as Error).message, 'error'); } finally { setBusy(null); }
   };
 
-  const loadZones = () => act('zones', async () => {
-    const found = await api.dns.zones();
-    setZones(found);
-    notify(`Found ${found.length} zone(s)`, found.length > 0 ? 'success' : 'info');
-  });
-
-  const addProvider = (zone: CloudflareZone) => act(`add-${zone.id}`, async () => {
-    const p = await api.dns.addProvider(zone.name, zone.id, true);
-    notify(`Provider '${p.name}' added`, 'success');
+  // A domain that so far has only a tunnel.
+  const startDns = (zoneId: string) => act('start', async () => {
+    const domain = await api.domains.add(zoneId);
+    notify(`DNS is now managed for ${domain.name}`, 'success');
     await load();
+    await refreshDomains();
   });
 
   const toggle = (p: DnsProvider) => act(`toggle-${p.id}`, async () => {
@@ -85,6 +76,7 @@ export function DnsConfigPage() {
       if (pending.kind === 'provider') {
         await api.dns.deleteProvider(pending.provider.id);
         notify('Provider deleted', 'success');
+        await refreshDomains();
       } else {
         await api.dns.deleteRecord(pending.record.id);
         notify('DNS record deleted', 'success');
@@ -135,19 +127,10 @@ export function DnsConfigPage() {
     },
   ];
 
-  const zoneColumns: DataColumn<CloudflareZone>[] = [
-    { key: 'name', label: 'Zone', render: (z) => <span>{z.name} <span className="sz-mono sz-muted sz-xs">{z.id}</span></span> },
-    {
-      key: 'add', label: '', width: 140,
-      render: (z) => (providers?.some((p) => p.zoneId === z.id)
-        ? <Badge tone="success">Added</Badge>
-        : <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void addProvider(z)}>
-            {busy === `add-${z.id}` ? 'Adding…' : 'Add provider'}
-          </Button>),
-    },
-  ];
-
   if (!providers && !loadError) return <Loading />;
+
+  // A provider with no zone belongs to no domain; it stays in sight so it can be deleted.
+  const shown = providers?.filter((p) => !p.zoneId || p.zoneId === selected?.zoneId);
 
   return (
     <div className="sz-page">
@@ -157,16 +140,24 @@ export function DnsConfigPage() {
           <span className="sz-small">Show all CNAMEs</span>
         </label>
       </>}>
-        Each provider is a Cloudflare zone. Its A records follow your public IP; AAAA and CNAME records are tracked but left alone.
+        {selected ? <>DNS for <strong>{selected.name}</strong>. </> : null}A records follow your public IP; AAAA and CNAME records are tracked but left alone.
       </PageHeader>
 
       {loadError ? <Notice tone="danger" title="Couldn't load DNS providers">{loadError}</Notice> : null}
 
-      {providers && providers.length === 0 ? (
-        <Notice title="No DNS providers configured">Add a zone below to start managing its DNS records automatically.</Notice>
+      {!selected ? (
+        <Notice title="No domains yet" action={<Button size="sm" onClick={() => navigate('/domains')}>Go to Domains</Button>}>
+          Add a domain to start managing its DNS records automatically.
+        </Notice>
+      ) : null}
+      {selected && shown && !shown.some((p) => p.zoneId) ? (
+        <Notice title={`StageZero isn't managing DNS for ${selected.name} yet`}
+          action={<Button size="sm" disabled={busy !== null} onClick={() => void startDns(selected.zoneId)}>Manage its DNS</Button>}>
+          Its tunnel is set up. Turn this on to keep its A records on your public IP too; nothing changes until you add or import records.
+        </Notice>
       ) : null}
 
-      {providers?.map((p) => (
+      {shown?.map((p) => (
         <Card key={p.id}>
           <div className="sz-card-header">
             <div className="sz-stack-sm">
@@ -189,31 +180,6 @@ export function DnsConfigPage() {
             rows={groupRecords(p.records, showAllCnames)} rowKey={(r) => r.record.id} empty="No DNS records configured" />
         </Card>
       ))}
-
-      <Card>
-        <div className="sz-stack">
-          <h2>Add a zone</h2>
-          {hasToken === false ? (
-            <Notice tone="warning" title="No Cloudflare API token saved"
-              action={<Button size="sm" onClick={() => navigate('/settings')}>Open Settings</Button>}>
-              StageZero reaches Cloudflare with the one token saved in Settings (your email, top right). Add it there, then come back to pick a zone.
-            </Notice>
-          ) : (
-            <>
-              <p className="sz-small sz-muted">
-                Zones come from the Cloudflare API token saved in <a href="/settings" onClick={(e) => { e.preventDefault(); navigate('/settings'); }}>Settings</a>.
-              </p>
-              <div className="sz-row">
-                <Button disabled={busy !== null} onClick={() => void loadZones()}>{busy === 'zones' ? 'Loading…' : 'Load zones'}</Button>
-              </div>
-            </>
-          )}
-          {zones ? (
-            <DataTable caption="Zones this token can manage" density="standard" columns={zoneColumns}
-              rows={zones} rowKey={(z) => z.id} empty="No zones found for this API token" />
-          ) : null}
-        </div>
-      </Card>
 
       <AddRecordDialog provider={addingRecordTo} onClose={() => setAddingRecordTo(null)}
         onSaved={(r) => { setAddingRecordTo(null); notify(`DNS record '${r.recordName}' added`, 'success'); void load(); }} />

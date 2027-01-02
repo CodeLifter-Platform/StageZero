@@ -6,7 +6,8 @@ A React web app on an ASP.NET Core Web API that keeps your domains pointed at th
 addresses and publishes your local services to the internet through a Cloudflare
 Tunnel — no port forwarding, no certificate management, no public IP required.
 
-Three features, one Cloudflare API token:
+Three features, for as many domains as you have, with one Cloudflare API token. Add domains on
+**Domains** and pick one in the top bar to manage its DNS, tunnel and routes:
 
 - **Dynamic DNS** — monitors your public IP and updates Cloudflare DNS records when it changes.
 - **Tunnel Routes** — maps public hostnames to services on your network by pushing

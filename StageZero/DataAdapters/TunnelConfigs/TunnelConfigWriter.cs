@@ -10,9 +10,11 @@ namespace StageZero.DataAdapters.TunnelConfigs;
 
 public interface ITunnelConfigWriter
 {
-    /// <summary>Inserts the configuration row, or updates it in place if one exists.</summary>
+    /// <summary>Inserts the domain's row, or updates it in place if the domain has one.</summary>
     Task<TunnelConfig> UpsertAsync(TunnelConfig config);
-    Task DeleteAsync();
+
+    /// <summary>Forgets one domain's tunnel. Every other domain's is left as it is.</summary>
+    Task DeleteAsync(string zoneId);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -32,7 +34,7 @@ public class TunnelConfigWriter : ITunnelConfigWriter
     {
         await using var db = await _factory.CreateDbContextAsync();
 
-        var existing = await db.TunnelConfigs.OrderBy(c => c.Id).FirstOrDefaultAsync();
+        var existing = await db.TunnelConfigs.FirstOrDefaultAsync(c => c.CloudflareZoneId == config.CloudflareZoneId);
         config.UpdatedAt = DateTime.UtcNow;
 
         if (existing is null)
@@ -41,7 +43,6 @@ public class TunnelConfigWriter : ITunnelConfigWriter
         }
         else
         {
-            existing.CloudflareZoneId = config.CloudflareZoneId;
             existing.CloudflareZoneName = config.CloudflareZoneName;
             existing.TunnelId = config.TunnelId;
             existing.TunnelName = config.TunnelName;
@@ -53,13 +54,13 @@ public class TunnelConfigWriter : ITunnelConfigWriter
         return config;
     }
 
-    public async Task DeleteAsync()
+    public async Task DeleteAsync(string zoneId)
     {
         await using var db = await _factory.CreateDbContextAsync();
-        var all = await db.TunnelConfigs.ToListAsync();
-        if (all.Count == 0) return;
+        var existing = await db.TunnelConfigs.FirstOrDefaultAsync(c => c.CloudflareZoneId == zoneId);
+        if (existing is null) return;
 
-        db.TunnelConfigs.RemoveRange(all);
+        db.TunnelConfigs.Remove(existing);
         await db.SaveChangesAsync();
     }
 }

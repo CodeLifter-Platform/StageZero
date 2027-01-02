@@ -13,6 +13,12 @@ public class FakeCloudflareTunnelService : ICloudflareTunnelService
     public List<string> Cnames { get; } = new();
     public List<string> LastIngress { get; private set; } = new();
 
+    /// <summary>What each tunnel serves: the last rule set pushed to it, which replaced any before.</summary>
+    public Dictionary<string, List<string>> Ingress { get; } = new();
+
+    /// <summary>Each CNAME's zone and the tunnel it points at.</summary>
+    public Dictionary<string, (string ZoneId, string TunnelId)> CnameTargets { get; } = new();
+
     public Task<List<TunnelInfo>> ListTunnelsAsync(string apiToken, string accountId) => Task.FromResult(Tunnels.ToList());
 
     public Task<TunnelInfo> CreateTunnelAsync(string apiToken, string accountId, string name)
@@ -33,18 +39,21 @@ public class FakeCloudflareTunnelService : ICloudflareTunnelService
     public Task SyncIngressAsync(string apiToken, string accountId, string tunnelId, IEnumerable<TunnelRoute> enabledRoutes)
     {
         LastIngress = enabledRoutes.Select(r => r.DomainName).ToList();
+        Ingress[tunnelId] = LastIngress;
         return Task.CompletedTask;
     }
 
     public Task EnsureCnameAsync(string apiToken, string zoneId, string hostname, string tunnelId)
     {
         if (!Cnames.Contains(hostname)) Cnames.Add(hostname);
+        CnameTargets[hostname] = (zoneId, tunnelId);
         return Task.CompletedTask;
     }
 
     public Task RemoveCnameAsync(string apiToken, string zoneId, string hostname)
     {
         Cnames.Remove(hostname);
+        CnameTargets.Remove(hostname);
         return Task.CompletedTask;
     }
 }

@@ -3,15 +3,16 @@ using System.ComponentModel.DataAnnotations;
 namespace StageZero.Models;
 
 /// <summary>
-/// Single-row table holding the tunnel this instance manages. The account and API token it is
-/// reached with are the Settings page's (<see cref="CloudflareCredential"/>).
+/// The tunnel one domain (a Cloudflare zone) publishes through: one row per domain. Several
+/// domains may name the same tunnel, and then share its connector. The account and API token
+/// it is reached with are the Settings page's (<see cref="CloudflareCredential"/>).
 /// </summary>
 public class TunnelConfig
 {
     [Key]
     public int Id { get; set; }
 
-    /// <summary>Zone the tunnel's hostnames live in (CNAMEs are written here).</summary>
+    /// <summary>The domain: the zone its hostnames live in (CNAMEs are written here). Unique.</summary>
     [MaxLength(100)]
     public string? CloudflareZoneId { get; set; }
 

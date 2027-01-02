@@ -348,6 +348,9 @@ namespace StageZero.Data.Migrations.Postgres
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CloudflareZoneId")
+                        .IsUnique();
+
                     b.ToTable("TunnelConfigs");
                 });
 
@@ -358,6 +361,10 @@ namespace StageZero.Data.Migrations.Postgres
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CloudflareZoneId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");

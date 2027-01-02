@@ -46,7 +46,7 @@ p { margin: 0; }
 .sz-shell { display: flex; height: 100%; }
 .sz-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sz-topbar {
-  display: flex; align-items: center; gap: var(--cl-space-sm);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--cl-space-sm);
   padding: var(--cl-space-sm) var(--cl-space-lg);
   border-bottom: 1px solid var(--cl-border);
   background: var(--cl-surface);

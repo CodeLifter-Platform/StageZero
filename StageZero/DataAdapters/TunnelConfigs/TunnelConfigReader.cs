@@ -10,8 +10,11 @@ namespace StageZero.DataAdapters.TunnelConfigs;
 
 public interface ITunnelConfigReader
 {
-    /// <summary>The single tunnel configuration row, or null if setup has not run.</summary>
-    Task<TunnelConfig?> GetAsync();
+    /// <summary>Every domain's tunnel, oldest first. Rows setup never finished are left out.</summary>
+    Task<List<TunnelConfig>> GetAllAsync();
+
+    /// <summary>One domain's tunnel, or null if setup has not run for it.</summary>
+    Task<TunnelConfig?> GetByZoneAsync(string zoneId);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -27,12 +30,16 @@ public class TunnelConfigReader : ITunnelConfigReader
         _factory = factory;
     }
 
-    public async Task<TunnelConfig?> GetAsync()
+    public async Task<List<TunnelConfig>> GetAllAsync()
     {
         await using var db = await _factory.CreateDbContextAsync();
-        return await db.TunnelConfigs
+        var all = await db.TunnelConfigs
             .AsNoTracking()
             .OrderBy(c => c.Id)
-            .FirstOrDefaultAsync();
+            .ToListAsync();
+        return all.Where(c => c.IsConfigured).ToList();
     }
+
+    public async Task<TunnelConfig?> GetByZoneAsync(string zoneId) =>
+        (await GetAllAsync()).FirstOrDefault(c => c.CloudflareZoneId == zoneId);
 }
