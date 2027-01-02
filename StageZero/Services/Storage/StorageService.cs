@@ -125,11 +125,7 @@ public partial class StorageService : IStorageService
     /// <summary>The zone a hostname belongs to: the longest zone name it ends with.</summary>
     public static CloudflareZone? ZoneFor(string domain, IEnumerable<CloudflareZone> zones)
     {
-        domain = domain.Trim().TrimEnd('.').ToLowerInvariant();
-        return zones
-            .Where(z => domain == z.Name.ToLowerInvariant() || domain.EndsWith("." + z.Name.ToLowerInvariant(), StringComparison.Ordinal))
-            .OrderByDescending(z => z.Name.Length)
-            .FirstOrDefault();
+        return DomainNames.MostSpecific(domain, zones, z => z.Name);
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")]

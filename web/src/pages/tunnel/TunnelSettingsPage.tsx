@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { CloudflareCredentialStatus, CloudflareZone, TunnelConfig, TunnelInfo } from '../../api/types';
+import type { CloudflareCredentialStatus, CloudflareZone, SetupView, TunnelConfig, TunnelInfo } from '../../api/types';
+import { useDomains } from '../../app/domains';
 import { useToast } from '../../app/toast';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Loading } from '../../components/Loading';
@@ -63,6 +64,8 @@ export function TunnelSettingsPage() {
   useDocumentTitle('Tunnel Setup');
   const notify = useToast();
   const navigate = useNavigate();
+  const { selected, select, refresh } = useDomains();
+  const selectedId = selected?.zoneId ?? null;
   const [saved, setSaved] = useState<TunnelConfig | null | undefined>(undefined);
   const [credential, setCredential] = useState<CloudflareCredentialStatus | null>(null);
   const [zones, setZones] = useState<CloudflareZone[]>([]);
@@ -71,21 +74,38 @@ export function TunnelSettingsPage() {
   const [tunnelName, setTunnelName] = useState('stagezero');
   const [connectorToken, setConnectorToken] = useState<string | null>(null);
   const [wasAdopted, setWasAdopted] = useState(false);
+  const [sharedWith, setSharedWith] = useState<string[]>([]);
   const [os, setOs] = useState<ConnectorOs>(() => guessOs(navigator.userAgent));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
 
+  // Everything here is about one domain: start over when another is picked, so a token or a
+  // tunnel name can't carry from one domain to the next.
+  /** The domain a first tunnel has just made managed: its result is on screen, so don't start over. */
+  const justSetUp = useRef<string | null>(null);
   useEffect(() => {
-    api.tunnel.config()
+    if (selectedId && justSetUp.current === selectedId) { justSetUp.current = null; return undefined; }
+    let live = true;
+    setError(null);
+    setConnectorToken(null);
+    setSharedWith([]);
+    setConfirmingDisconnect(false);
+    if (!selectedId) { setSaved(null); return undefined; }
+    setSaved(undefined);
+    setZoneId(selectedId);
+    setTunnelName('stagezero');
+    api.tunnel.config(selectedId)
       .then(({ config }) => {
+        if (!live) return;
         setSaved(config);
-        if (config) {
-          setZoneId(config.zoneId ?? '');
-          setTunnelName(config.tunnelName ?? 'stagezero');
-        }
+        if (config?.tunnelName) setTunnelName(config.tunnelName);
       })
-      .catch((err: Error) => { setSaved(null); setError(err.message); });
+      .catch((err: Error) => { if (live) { setSaved(null); setError(err.message); } });
+    return () => { live = false; };
+  }, [selectedId]);
+
+  useEffect(() => {
     api.settings.cloudflare()
       .then((c) => setCredential(c.status))
       .catch((err: Error) => setError(err.message));
@@ -101,39 +121,53 @@ export function TunnelSettingsPage() {
     const result = await api.tunnel.loadAccount();
     setZones(result.zones);
     setTunnels(result.tunnels);
-    if (!result.zones.some((z) => z.id === zoneId)) setZoneId(result.zones[0]?.id ?? '');
+    if (!selectedId) setZoneId(result.zones[0]?.id ?? '');
     notify(`Found ${result.zones.length} zone(s) and ${result.tunnels.length} tunnel(s)`, 'success');
   });
 
-  const create = () => run(async () => {
-    const result = await api.tunnel.create(zoneId, tunnelName.trim());
+  const finish = async (result: SetupView) => {
+    if (result.config.zoneId && result.config.zoneId !== selectedId) {
+      justSetUp.current = result.config.zoneId;
+      select(result.config.zoneId);
+    }
+    await refresh();
     setSaved(result.config);
     setConnectorToken(result.connectorToken);
-    setWasAdopted(false);
+    setWasAdopted(result.wasLocallyManaged);
+    setSharedWith(result.sharedWith);
+    setTunnels((await api.tunnel.loadAccount()).tunnels);
+  };
+
+  const create = () => run(async () => {
+    await finish(await api.tunnel.create(zoneId, tunnelName.trim()));
     notify('Tunnel created', 'success');
   });
 
   const adopt = (tunnel: TunnelInfo) => run(async () => {
-    const result = await api.tunnel.adopt(zoneId, tunnel.id);
-    setSaved(result.config);
-    setConnectorToken(result.connectorToken);
-    setWasAdopted(result.wasLocallyManaged);
-    notify(`Adopted tunnel ${tunnel.name}`, 'success');
+    await finish(await api.tunnel.adopt(zoneId, tunnel.id));
+    notify(tunnel.usedBy.length > 0 ? `Sharing tunnel ${tunnel.name}` : `Adopted tunnel ${tunnel.name}`, 'success');
   });
 
-  const showToken = () => run(async () => setConnectorToken((await api.tunnel.connectorToken()).connectorToken));
+  const showToken = () => run(async () => {
+    setSharedWith([]);
+    setConnectorToken((await api.tunnel.connectorToken(zoneId)).connectorToken);
+  });
 
   const disconnect = () => run(async () => {
-    await api.tunnel.clear();
+    await api.tunnel.clear(zoneId);
     setSaved(null);
     setConnectorToken(null);
     setZones([]);
     setTunnels([]);
     setConfirmingDisconnect(false);
     notify('Tunnel configuration cleared', 'success');
+    await refresh();
   });
 
   if (saved === undefined) return <Loading />;
+
+  // The saved token may not cover a domain that was added with an earlier one.
+  const zoneReachable = zones.some((z) => z.id === zoneId);
 
   const tunnelColumns: DataColumn<TunnelInfo>[] = [
     { key: 'name', label: 'Name', render: (t) => <span>{t.name} <span className="sz-mono sz-muted sz-xs">{t.id}</span></span> },
@@ -144,19 +178,28 @@ export function TunnelSettingsPage() {
         : <Badge tone="warning" title="Switched to remotely-managed config on adopt">Local file</Badge>),
     },
     {
-      key: 'adopt', label: '', width: 110,
-      render: (t) => <Button variant="outline" size="sm" disabled={busy || !zoneId} onClick={() => void adopt(t)}>Adopt</Button>,
+      key: 'usedBy', label: 'Used by',
+      render: (t) => (t.usedBy.length > 0 ? t.usedBy.join(', ') : <span className="sz-muted">Nothing in StageZero</span>),
+    },
+    {
+      key: 'adopt', label: '', width: 130,
+      render: (t) => (t.id === saved?.tunnelId
+        ? <Badge tone="success">In use</Badge>
+        : <Button variant="outline" size="sm" disabled={busy || !zoneReachable} onClick={() => void adopt(t)}>
+            {t.usedBy.length > 0 ? 'Share' : 'Adopt'}
+          </Button>),
     },
   ];
 
-  const instructions = connectorToken ? connectorInstructions(os, connectorToken) : null;
+  const instructions = connectorToken && sharedWith.length === 0 ? connectorInstructions(os, connectorToken) : null;
   const usableToken = credential?.isConfigured === true && credential.isReadable;
   const openSettings = <Button size="sm" onClick={() => navigate('/settings')}>Open Settings</Button>;
 
   return (
     <div className="sz-page sz-page-narrow">
       <PageHeader title="Cloudflare Tunnel Setup">
-        StageZero manages your tunnel's routes through the Cloudflare API, with the token saved in Settings. Pick a zone and tunnel here, then install the connector on the host.
+        {selected ? <>The tunnel for <strong>{selected.name}</strong>. </> : null}
+        StageZero manages its routes through the Cloudflare API, with the token saved in Settings. Pick a tunnel here, then install the connector on the host.
       </PageHeader>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
@@ -168,7 +211,7 @@ export function TunnelSettingsPage() {
             <dl className="sz-kv">
               <dt>Tunnel</dt><dd>{saved.tunnelName}</dd>
               <dt>Tunnel ID</dt><dd className="sz-mono sz-break">{saved.tunnelId}</dd>
-              <dt>Zone</dt><dd>{saved.zoneName}</dd>
+              <dt>Domain</dt><dd>{saved.zoneName}</dd>
               <dt>Account ID</dt><dd className="sz-mono sz-break">{credential?.accountId ?? '-'}</dd>
             </dl>
             <div className="sz-row">
@@ -209,16 +252,27 @@ export function TunnelSettingsPage() {
       {zones.length > 0 ? (
         <Card>
           <div className="sz-stack">
-            <h2>2. Zone and tunnel</h2>
-            <Select label="Zone" value={zoneId} disabled={busy} onChange={(e) => setZoneId(e.target.value)}>
-              {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-            </Select>
-            <span className="sz-xs sz-muted">Hostnames you publish must belong to this zone.</span>
+            <h2>{selected ? `2. Tunnel for ${selected.name}` : '2. Domain and tunnel'}</h2>
+            {selected ? (zoneReachable ? null : (
+              <Notice tone="warning" title={`The saved token can't see ${selected.name}`} action={openSettings}>
+                Add the domain to the token's zone resources at Cloudflare, or save a token that covers it, then connect again.
+              </Notice>
+            )) : (
+              <>
+                <Select label="Domain" value={zoneId} disabled={busy} onChange={(e) => setZoneId(e.target.value)}>
+                  {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                </Select>
+                <span className="sz-xs sz-muted">Hostnames you publish must belong to this domain.</span>
+              </>
+            )}
             {tunnels.length > 0 ? (
               <>
-                <h3>Adopt an existing tunnel</h3>
+                <h3>Use an existing tunnel</h3>
+                <p className="sz-small sz-muted">
+                  A tunnel another domain here uses can be shared: one connector serves them all, and no domain's routes are touched.
+                </p>
                 <Notice tone="warning">
-                  Adopting a tunnel that serves traffic will interrupt it. StageZero becomes the source of truth for its routes,
+                  Adopting any other tunnel that serves traffic will interrupt it. StageZero becomes the source of truth for its routes,
                   so any hostnames it already serves must be re-created here before they work again.
                 </Notice>
                 <DataTable caption="Tunnels on the account" density="standard" columns={tunnelColumns} rows={tunnels} rowKey={(t) => t.id} />
@@ -227,10 +281,17 @@ export function TunnelSettingsPage() {
             <h3>Or create a new one</h3>
             <Input label="Tunnel name" placeholder="stagezero" value={tunnelName} disabled={busy} onChange={(e) => setTunnelName(e.target.value)} />
             <div className="sz-row">
-              <Button disabled={busy || !tunnelName.trim() || !zoneId} onClick={() => void create()}>Create tunnel</Button>
+              <Button disabled={busy || !tunnelName.trim() || !zoneReachable} onClick={() => void create()}>Create tunnel</Button>
             </div>
           </div>
         </Card>
+      ) : null}
+
+      {sharedWith.length > 0 ? (
+        <Notice tone="success" title="Nothing to install"
+          action={<Button size="sm" onClick={() => navigate('/tunnel-routes')}>Go to tunnel routes</Button>}>
+          This tunnel is shared with {sharedWith.join(', ')}, and the connector already running for it serves this domain too.
+        </Notice>
       ) : null}
 
       {instructions ? (

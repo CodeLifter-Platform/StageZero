@@ -103,7 +103,7 @@ public sealed class DatabaseInitializerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_database_migrated_by_the_retired_migration_set_is_adopted_at_the_latest_schema()
+    public async Task A_database_migrated_by_the_retired_migration_set_is_adopted_and_brought_up_to_date()
     {
         // What a build from before the September 2026 regeneration left behind: today's
         // shape, plus the two-factor columns since removed, under migration IDs that no
@@ -129,6 +129,11 @@ public sealed class DatabaseInitializerTests : IDisposable
                     VALUES (1, 'owner@example.com', 'hash', 1, '2026-09-21 00:00:00', 1, 0, 0, 0, 0, 'stamp');
                 INSERT INTO IpChecks (IpAddress, CheckedAt, IsChanged, Confirmations, LastConfirmedAt)
                     VALUES ('203.0.113.7', '2026-09-21 00:00:00', 1, 42, '2026-10-01 00:00:00');
+                INSERT INTO TunnelConfigs (CloudflareZoneId, CloudflareZoneName, TunnelId, TunnelName, UpdatedAt)
+                    VALUES ('zone', 'example.com', 't-1', 'home', '2026-09-21 00:00:00');
+                INSERT INTO TunnelRoutes (DomainName, ForwardScheme, ForwardHost, ForwardPort, IsEnabled, CreatedAt, UpdatedAt,
+                    AccessMode, AccessCreateServiceToken)
+                    VALUES ('app.example.com', 'http', 'localhost', 80, 1, '2026-09-21 00:00:00', '2026-09-21 00:00:00', 'identity', 0);
                 """;
             await command.ExecuteNonQueryAsync();
         }
@@ -142,6 +147,7 @@ public sealed class DatabaseInitializerTests : IDisposable
         Assert.Equal("protected-token", (await db.CloudflareCredentials.SingleAsync()).ProtectedApiToken);
         Assert.Equal("owner@example.com", (await db.Users.SingleAsync()).Email);
         Assert.Equal(42, (await db.IpChecks.SingleAsync()).Confirmations); // not collapsed again
+        Assert.Equal("zone", (await db.TunnelRoutes.SingleAsync()).CloudflareZoneId); // later migrations still run
         Assert.Single(Backups());
     }
 

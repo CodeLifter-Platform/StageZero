@@ -1,5 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { AnonymousOnly, RequireOperator } from './app/guards';
+import { DomainsProvider } from './app/domains';
+import { NeedsDomains } from './app/NeedsDomains';
 import { SessionProvider } from './app/session';
 import { ToastProvider } from './app/toast';
 import { CrashBoundary } from './feedback/CrashScreen';
@@ -10,6 +12,7 @@ import { LoginPage } from './pages/auth/LoginPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { SetupPage } from './pages/auth/SetupPage';
 import { DnsConfigPage } from './pages/dns/DnsConfigPage';
+import { DomainsPage } from './pages/domains/DomainsPage';
 import { HomePage } from './pages/HomePage';
 import { IpMonitorPage } from './pages/IpMonitorPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -35,25 +38,28 @@ export function App() {
 export function AppRoutes() {
   return (
     <HelpFeedbackProvider>
-      <Routes>
-        <Route path="/login" element={<AnonymousOnly><LoginPage /></AnonymousOnly>} />
-        <Route path="/setup" element={<AnonymousOnly allowFreshInstall><SetupPage /></AnonymousOnly>} />
-        <Route path="/forgot-password" element={<AnonymousOnly><ForgotPasswordPage /></AnonymousOnly>} />
-        <Route path="/reset-password" element={<AnonymousOnly><ResetPasswordPage /></AnonymousOnly>} />
-        <Route path="/account-setup" element={<AccountSetupPage />} />
+      <DomainsProvider>
+        <Routes>
+          <Route path="/login" element={<AnonymousOnly><LoginPage /></AnonymousOnly>} />
+          <Route path="/setup" element={<AnonymousOnly allowFreshInstall><SetupPage /></AnonymousOnly>} />
+          <Route path="/forgot-password" element={<AnonymousOnly><ForgotPasswordPage /></AnonymousOnly>} />
+          <Route path="/reset-password" element={<AnonymousOnly><ResetPasswordPage /></AnonymousOnly>} />
+          <Route path="/account-setup" element={<AccountSetupPage />} />
 
-        <Route path="/" element={<RequireOperator><HomePage /></RequireOperator>} />
-        <Route path="/ip-monitor" element={<RequireOperator><IpMonitorPage /></RequireOperator>} />
-        <Route path="/dns-config" element={<RequireOperator><DnsConfigPage /></RequireOperator>} />
-        <Route path="/tunnel-routes" element={<RequireOperator><TunnelRoutesPage /></RequireOperator>} />
-        <Route path="/tunnel-routes/add" element={<RequireOperator><TunnelRouteEditPage /></RequireOperator>} />
-        <Route path="/tunnel-routes/edit/:id" element={<RequireOperator><TunnelRouteEditPage /></RequireOperator>} />
-        <Route path="/tunnel-routes/access/:id" element={<RequireOperator><AccessStatusPage /></RequireOperator>} />
-        <Route path="/tunnel-settings" element={<RequireOperator><TunnelSettingsPage /></RequireOperator>} />
-        <Route path="/storage" element={<RequireOperator><StoragePage /></RequireOperator>} />
-        <Route path="/settings" element={<RequireOperator><SettingsPage /></RequireOperator>} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+          <Route path="/" element={<RequireOperator><HomePage /></RequireOperator>} />
+          <Route path="/ip-monitor" element={<RequireOperator><IpMonitorPage /></RequireOperator>} />
+          <Route path="/domains" element={<RequireOperator><DomainsPage /></RequireOperator>} />
+          <Route path="/dns-config" element={<RequireOperator><NeedsDomains><DnsConfigPage /></NeedsDomains></RequireOperator>} />
+          <Route path="/tunnel-routes" element={<RequireOperator><NeedsDomains><TunnelRoutesPage /></NeedsDomains></RequireOperator>} />
+          <Route path="/tunnel-routes/add" element={<RequireOperator><TunnelRouteEditPage /></RequireOperator>} />
+          <Route path="/tunnel-routes/edit/:id" element={<RequireOperator><TunnelRouteEditPage /></RequireOperator>} />
+          <Route path="/tunnel-routes/access/:id" element={<RequireOperator><AccessStatusPage /></RequireOperator>} />
+          <Route path="/tunnel-settings" element={<RequireOperator><NeedsDomains><TunnelSettingsPage /></NeedsDomains></RequireOperator>} />
+          <Route path="/storage" element={<RequireOperator><StoragePage /></RequireOperator>} />
+          <Route path="/settings" element={<RequireOperator><SettingsPage /></RequireOperator>} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </DomainsProvider>
     </HelpFeedbackProvider>
   );
 }

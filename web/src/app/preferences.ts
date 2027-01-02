@@ -1,6 +1,8 @@
 /** This browser's preferences: the theme and the sidebar. Nothing else StageZero stores is one. */
 export const THEME_KEY = 'stagezero.theme';
 export const SIDEBAR_KEY = 'stagezero.sidebar';
+/** The selected domain. Where the operator is, not a preference: a reset leaves it. */
+export const DOMAIN_KEY = 'stagezero.domain';
 
 const listeners = new Set<() => void>();
 

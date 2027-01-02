@@ -52,7 +52,7 @@ is the most common setup mistake.
 
 | Feature | Scope | Permission | What StageZero does with it |
 |---|---|---|---|
-| **Dynamic DNS** | Zone | Zone → **Read** | Lists zones on the DNS Configuration page's *Add a zone* card (`GET /zones`) |
+| **Dynamic DNS** | Zone | Zone → **Read** | Lists zones on the Domains page's *Add a domain* card (`GET /zones`) |
 | | Zone | DNS → **Edit** | Lists records (import, "Load existing records") and rewrites an A record's address (`PATCH /zones/{zone}/dns_records/{id}`) |
 | **Cloudflare Tunnel** | Zone | Zone → **Read** | Lists zones during Tunnel Setup |
 | | Account | Cloudflare Tunnel → **Edit** | Lists, creates and adopts tunnels, fetches the connector token, pushes ingress rules (`/accounts/{account}/cfd_tunnel/...`) |
@@ -138,8 +138,9 @@ every zone.
 5. Under **Account Resources**, choose **Include → your account**. (This only appears once
    an Account permission is added.)
 6. Under **Zone Resources**, choose **Include → Specific zone → your domain**, or
-   *All zones from an account* if you will publish across several. Restrict it to the zones
-   you actually use.
+   *All zones from an account* if you will manage several. StageZero can only manage domains
+   the token covers, so edit the token here when you add one. Restrict it to the zones you
+   actually use.
 7. Optionally set **Client IP Address Filtering** to the public IP StageZero runs from, and
    a **TTL**. If you set an IP filter, remember that StageZero exists because that IP
    changes; a filtered token stops working the moment it does.
@@ -172,9 +173,9 @@ or not valid yet, then saves it and runs one read-only probe per permission. The
 *Granted* or *Missing* for each row. Cloudflare can't report an Edit right without a write,
 so DNS → Edit reads *Granted* when records can be read; the first update proves the rest.
 
-**Dynamic DNS.** **DNS Configuration → Add a zone → Load zones**. StageZero lists every
-zone the saved token can reach; click **Add provider** next to each one you want (zones
-already added read *Added*). The provider is named after its zone.
+**Domains.** **Domains → Add a domain → Load domains**. StageZero lists every zone the saved
+token can reach; click **Add domain** next to each one you want (those already added read
+*Added*). Its dynamic DNS starts there.
 
 **Tunnel and Access.** **Tunnel Setup → 1. Cloudflare account** shows the account from
 Settings; click **Connect** to list its zones and tunnels, then create or adopt one.
@@ -266,7 +267,7 @@ permission or does not cover that zone or account.
 | `No Cloudflare API token is saved. Add one on the Settings page …` (on any page) | No token yet, or it was removed |
 | `The saved Cloudflare API token can't be decrypted …` | The `dp-keys` directory was lost. Enter the token again |
 
-### DNS Configuration
+### Domains and DNS Configuration
 
 These messages do not carry Cloudflare's status code. The server log does: look for
 `Error getting Cloudflare zones` or `Error getting Cloudflare DNS records`, followed by
@@ -274,8 +275,8 @@ These messages do not carry Cloudflare's status code. The server log does: look 
 
 | Message | Missing |
 |---|---|
-| `Failed to load zones: Could not get zones` (Load zones on DNS Configuration) | The token is wrong, revoked or expired (Unauthorized in the log), or lacks Zone → Zone → Read (Forbidden) |
-| `No zones found for this API token` | The token works but no zone is in its *Zone Resources* |
+| `Failed to load zones: Could not get zones` (Load domains on Domains) | The token is wrong, revoked or expired (Unauthorized in the log), or lacks Zone → Zone → Read (Forbidden) |
+| `No domains found for this API token` | The token works but no zone is in its *Zone Resources* |
 | `Failed to load DNS records: Could not get DNS records` (Load existing records) | Zone → DNS (Read at least; grant Edit), or the token was revoked |
 | `Error importing records: Could not get DNS records` (Import all records) | Same |
 
@@ -304,7 +305,7 @@ screen:
 
 | Message | Missing |
 |---|---|
-| `Could not save the route: Cloudflare API error while trying to write CNAME for <host>: Forbidden — ‹…›` | Zone → DNS → Edit on the tunnel's zone |
+| `Could not save the route: Cloudflare API error while trying to write CNAME for <host>: Forbidden — ‹…›` | Zone → DNS → Edit on the hostname's zone |
 | `Could not save the route: Cloudflare API error while trying to sync ingress rules: …` | Cloudflare Tunnel → Edit |
 | `Could not save the route: Cloudflare Access setup failed for <host>: The saved Cloudflare API token cannot manage Access. Add these account-scoped permissions and save the token again on the Settings page: Access: Apps Read and Access: Apps Edit; Access: Service Tokens Read and Access: Service Tokens Edit. The route has been disabled and its DNS record removed, …` | The Access permissions named. The service-token one is listed whenever it is missing but only blocks `service_token` and `both` routes |
 | `Could not save the route: Cloudflare Access setup failed for <host>: ‹…› The route has been disabled and its DNS record removed, …` (any other Cloudflare detail) | Usually an Edit level that is only Read, or the policy permission (see the note above) |

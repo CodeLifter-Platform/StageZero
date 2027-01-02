@@ -34,6 +34,15 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
 
 **Working today**
 
+- **Several domains, one selected** (`Services/Domains/DomainService.cs`, `Api/DomainEndpoints.cs`,
+  `web/src/app/domains.tsx`). A managed domain is a Cloudflare zone with a DNS provider, a
+  tunnel, or both; the list is derived from those, there is no table of its own. The
+  **Domains** page lists them (DNS records, tunnel, routes), adds any zone the saved token can
+  see, and removes one: refused while it has routes, and it changes nothing at Cloudflare. The
+  picker in the top bar chooses the domain that **DNS Configuration**, **Tunnel Setup** and
+  **Tunnel Routes** are about, remembered per browser; the default is the first with a tunnel.
+  Every domain shares the one API token and so one Cloudflare account. Storage, Access identity
+  providers and service tokens belong to the account and are the same whichever is selected.
 - **Dynamic DNS.** `IpMonitorBackgroundService` polls the public IP (every 180 s), and
   every check runs `DnsVerificationService`, which rewrites any auto-update record in
   Cloudflare that doesn't match — after a change, or after someone edits the record by
@@ -47,7 +56,7 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
   off without stopping monitoring. A change is
   published on the singleton `IIpChangeNotifier`; `GET /api/ip/events` streams it to the
   browser as server-sent events (first event: the IP as it stands), which the top-bar chip
-  and the IP Monitor page listen to (no polling). UI: **IP Monitor** (history) and **DNS Configuration**, whose **Add a zone** card lists the zones the saved token can manage and adds any of them as a provider in one click. A check with no usable token saved is skipped with a warning in the log.
+  and the IP Monitor page listen to (no polling). UI: **IP Monitor** (history) and **DNS Configuration** (the selected domain's records). A check with no usable token saved is skipped with a warning in the log.
 - **One Cloudflare API token, on Settings** (`Services/Cloudflare/`, `Api/SettingsEndpoints.cs`,
   `web/src/pages/settings/`). The settings gear at the far right of the top bar (the design
   system's `SettingsButton`, automation id `nav-settings`, selected while `/settings` shows; the
@@ -82,6 +91,16 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
   create or adopt a tunnel, then map hostnames to local services; `TunnelSyncService` pushes ingress rules and
   proxied CNAMEs to Cloudflare. The setup page prints the connector install command for
   macOS, Windows, Linux, and Docker. UI: **Tunnel Setup** and **Tunnel Routes**, in that order in the nav.
+  Each domain has one tunnel (`TunnelConfigs`, unique per zone), its own or one shared with other
+  domains. Cloudflare replaces a tunnel's whole rule set on a push, so a push always carries the
+  enabled routes of **every** domain on that tunnel. A route belongs to the most specific domain
+  containing its hostname, worked out on the server (`TunnelRouteService.AssignDomainAsync`,
+  `Services/DomainNames.cs`), and its CNAME goes in that zone. A hostname outside every domain with a
+  tunnel is refused, as is renaming a route into another domain: that would leave the old hostname
+  up without its Access policy. A domain with enabled routes can't leave a shared tunnel. A route
+  saved before any tunnel exists has no domain until the one it fits is set up. `GET
+  /api/tunnel/routes` and the config and connector-token calls take `?zoneId=`; the latter two
+  work without it while only one domain has a tunnel, and otherwise ask for a domain.
 - **R2 Storage** (`Services/Storage/`, `Api/StorageEndpoints.cs`, `web/src/pages/storage/`). The
   **Storage** page lists the account's R2 buckets and creates and deletes them (name checked
   against Cloudflare's rule before the call, location hint and storage class from fixed lists,
@@ -236,7 +255,7 @@ release-notes tokens) is read from the 1Password item `APP-StageZero/ci` at run 
 Three projects and a web app:
 
 - **`StageZero/`** — the ASP.NET Core host. `Api/` holds the HTTP surface: thin minimal-API
-  endpoint groups (`AuthEndpoints`, `IpEndpoints`, `DnsEndpoints`, `TunnelEndpoints`,
+  endpoint groups (`AuthEndpoints`, `IpEndpoints`, `DomainEndpoints`, `DnsEndpoints`, `TunnelEndpoints`,
   `StorageEndpoints`, `SettingsEndpoints`, `DatabaseEndpoints`, `FeedbackEndpoints`) that
   bind a request, call a service and shape the response; `Session.cs` (cookie auth and the
   per-request user check); `ApiPipeline.cs` (JSON conventions, the request-header guard,
@@ -252,7 +271,7 @@ Three projects and a web app:
   UI is built only from the CodeLifter Design System, vendored verbatim in `src/design/`
   (`npm run design:sync` copies it from the sibling `Platform-Design` checkout, and
   `design:check` fails CI on drift) and imported through `src/ui.ts`. A table row's actions
-  sit behind one ⋮ `Menu` (DNS records, tunnel routes, R2 buckets, app credentials), named
+  sit behind one ⋮ `Menu` (domains, DNS records, tunnel routes, R2 buckets, app credentials), named
   for the row ("Actions for home.example"), with the destructive action last in danger
   colour; it still opens the same confirmation dialog. An action that can't run yet (a
   tunnel route mid-save) is shown disabled, not hidden.
@@ -380,8 +399,8 @@ bootstrap password is refused over the published port.
 The SQLite schema is EF Core migrations (`Data/Migrations/`), applied at startup; a database from
 before migrations existed is adopted once (`DatabaseInitializer`, `LegacyDatabaseAdopter`)
 and then migrated like any other. So is one migrated by the retired pre-#18 migration set
-(a history naming none of today's migrations): it is adopted at the latest schema, since its
-data already went through every current migration. Either way the original is kept beside it
+(a history naming none of today's migrations): it is adopted at
+`CaseInsensitiveEmail`, the last one whose changes that set already made, and the later ones run. Either way the original is kept beside it
 as `stagezero.db.pre-migrations-<ts>.bak`. The one Cloudflare API token (`CloudflareCredentials`,
 single row) is encrypted with ASP.NET Data Protection (`Services/CloudflareTokenProtector.cs`)
 before it reaches the database — a plaintext token from an older install is encrypted on first
@@ -389,9 +408,11 @@ start (`CloudflareTokenStore`) — and losing the keyring makes it undecryptable
 reports. Installs from before 2026-10-25 kept a token per DNS provider and one on the tunnel;
 the `SingleCloudflareCredential` migration keeps the tunnel's (with its account), else the first
 enabled provider's, then drops the per-provider and tunnel token columns and the tunnel's
-account column. Its `Down` hands the token back to the tunnel and every provider. Access service-token client secrets are never persisted. The theme choice
-and the sidebar's collapsed state live in the browser's `localStorage` (`stagezero.theme`,
-`stagezero.sidebar`), not on the server, and so do feedback and crash reports waiting to be
+account column. Its `Down` hands the token back to the tunnel and every provider. `TunnelPerDomain`
+(2027-01) gives every existing route the one tunnel's zone, so an upgraded install pushes exactly
+the rules it did before, and drops tunnel rows that were never in use. Access service-token client secrets are never persisted. The theme choice
+the sidebar's collapsed state and the selected domain live in the browser's `localStorage`
+(`stagezero.theme`, `stagezero.sidebar`, `stagezero.domain`), not on the server, and so do feedback and crash reports waiting to be
 sent (`stagezero.feedback.outbox`). The session is a cookie holding the user id and a
 credentials stamp, encrypted with the same key ring; no session state is kept server-side.
 

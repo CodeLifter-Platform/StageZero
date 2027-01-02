@@ -41,6 +41,12 @@ cd web && npm run build                        # into StageZero/wwwroot, served 
   DNS, tunnel and Access code gets it from `ICloudflareCredentialService`; no route takes a
   token from a request. Its required permissions are `CloudflareCredentialService.RequiredPermissions`,
   which the Settings page renders — change the list there, not in copy.
+- **Several domains, one selected** (`Services/Domains/`, `web/src/app/domains.tsx`). A domain is a
+  zone with a DNS provider, a tunnel, or both. `TunnelConfigs` has one row per zone and domains may
+  share a tunnel; Cloudflare replaces a tunnel's whole rule set on a push, so **always push through
+  `TunnelSyncService`, which sends every domain on that tunnel**. A route's domain is derived from
+  its hostname on the server, never taken from the caller. Screens about one domain read it from
+  `useDomains()` and sit inside `NeedsDomains`.
 - **R2 Storage is buckets, their domains, their objects and per-app credentials**
   (`Services/Storage/`, `Api/StorageEndpoints.cs`, `web/src/pages/storage/`). Buckets and
   domains go through Cloudflare's REST API (`CloudflareR2Service`). Objects go through R2's S3

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { NewServiceToken, RoutesResult, TunnelRoute } from '../../api/types';
+import { useDomains } from '../../app/domains';
 import { useToast } from '../../app/toast';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Loading } from '../../components/Loading';
@@ -15,22 +16,32 @@ export function TunnelRoutesPage() {
   useDocumentTitle('Tunnel Routes');
   const notify = useToast();
   const navigate = useNavigate();
+  const { selected } = useDomains();
+  const zoneId = selected?.zoneId;
   const [data, setData] = useState<RoutesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TunnelRoute | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [minted, setMinted] = useState<{ token: NewServiceToken; hostname: string } | null>(null);
 
+  // Answers can land out of order when the domain changes; only the current domain's counts.
+  const current = useRef(zoneId);
   const load = useCallback(async () => {
     try {
-      setData(await api.tunnel.routes());
+      const result = await api.tunnel.routes(zoneId);
+      if (current.current !== zoneId) return;
+      setData(result);
       setError(null);
     } catch (err) {
-      setError((err as Error).message);
+      if (current.current === zoneId) setError((err as Error).message);
     }
-  }, []);
+  }, [zoneId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    current.current = zoneId;
+    setData(null);
+    void load();
+  }, [zoneId, load]);
 
   const toggle = async (route: TunnelRoute) => {
     setBusy(route.id);
@@ -103,17 +114,25 @@ export function TunnelRoutesPage() {
         <Button variant="ghost" onClick={() => navigate('/tunnel-settings')}>Tunnel setup</Button>
         <Button onClick={() => navigate('/tunnel-routes/add')}>Add route</Button>
       </>}>
-        Each route publishes a hostname through your Cloudflare Tunnel and forwards it to a service on this network.
+        {selected ? <>Routes for <strong>{selected.name}</strong>. </> : null}Each route publishes a hostname through your Cloudflare Tunnel and forwards it to a service on this network.
         Cloudflare handles TLS, so there are no ports to open.
       </PageHeader>
 
       {error ? <Notice tone="danger" title="Couldn't load the routes">{error}</Notice> : null}
 
       {data && !data.isConfigured ? (
-        <Notice tone="warning" title="Cloudflare Tunnel isn't set up yet"
+        selected?.tunnelName ? (
+          <Notice tone="warning" title="StageZero can't reach this domain's tunnel"
+            action={<Button size="sm" onClick={() => navigate('/settings')}>Open Settings</Button>}>
+            Its tunnel is set up, but the Cloudflare API token is missing, can't be read, or has no account permissions.
+            Changes to routes won't reach Cloudflare until that's fixed.
+          </Notice>
+        ) : (
+          <Notice tone="warning" title={selected ? `${selected.name} doesn't have a tunnel yet` : "Cloudflare Tunnel isn't set up yet"}
           action={<Button size="sm" onClick={() => navigate('/tunnel-settings')}>Go to tunnel setup</Button>}>
           Routes saved here can't reach Cloudflare until setup is complete.
         </Notice>
+        )
       ) : data ? (
         <Notice tone="success">
           Connected to tunnel <strong>{data.tunnelName}</strong>{data.zoneName ? <> on zone <strong>{data.zoneName}</strong></> : null}

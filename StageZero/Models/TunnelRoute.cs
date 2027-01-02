@@ -17,6 +17,14 @@ public class TunnelRoute
     [MaxLength(255)]
     public string DomainName { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The domain (Cloudflare zone) the hostname belongs to, which decides its tunnel
+    /// (<see cref="TunnelConfig"/>) and where its CNAME is written. Null for a route saved
+    /// before its domain had a tunnel; setting one up claims it.
+    /// </summary>
+    [MaxLength(100)]
+    public string? CloudflareZoneId { get; set; }
+
     /// <summary>Scheme used to reach the local service: "http" or "https".</summary>
     [Required]
     [MaxLength(10)]

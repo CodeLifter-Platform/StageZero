@@ -327,6 +327,9 @@ namespace StageZero.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CloudflareZoneId")
+                        .IsUnique();
+
                     b.ToTable("TunnelConfigs");
                 });
 
@@ -335,6 +338,10 @@ namespace StageZero.Data.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("CloudflareZoneId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");

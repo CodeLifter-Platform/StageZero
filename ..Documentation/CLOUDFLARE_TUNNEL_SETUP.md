@@ -51,8 +51,18 @@ rotation are in [CLOUDFLARE_TOKENS.md](CLOUDFLARE_TOKENS.md).
 Open **Tunnel Setup** (`/tunnel-settings`) and:
 
 1. Check the account shown under **1. Cloudflare account** (it comes from Settings), then **Connect**.
-2. Pick the zone your hostnames belong to.
+2. On a fresh install, pick the domain your hostnames belong to. Otherwise the page is about the
+   domain selected in the top bar.
 3. Either **Adopt** an existing tunnel or **Create** a new one.
+
+### More than one domain
+
+Add the domain on **Domains**, select it in the top bar, and do this step again for it. It can have
+its own tunnel, with its own connector to install, or **Share** the tunnel another domain uses. A
+shared tunnel needs nothing installed: the connector already running serves both, and StageZero
+always pushes both domains' routes together.
+
+A domain with enabled routes can't be moved off a shared tunnel. Disable or delete its routes first.
 
 The token is encrypted with ASP.NET Data Protection before it's stored. The
 encryption keys live in the app data directory (`/app-data/dp-keys` in Docker), so
@@ -119,8 +129,8 @@ resilient choice.
 
 On **Tunnel Routes** (`/tunnel-routes`), click **Add Route**:
 
-- **Hostname** — the public name, e.g. `app.yourdomain.com`. Must be in the zone
-  chosen during setup.
+- **Hostname** — the public name, e.g. `app.yourdomain.com`. Must be in a
+  domain that has a tunnel; StageZero works out which.
 - **Local Service** — where the connector forwards to, resolved from the machine
   running `cloudflared`. Private addresses are fine.
 

@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { IdentityProvider, NewServiceToken, ServiceTokenInfo, TunnelRouteInput } from '../../api/types';
 import { ACCESS_MODES, accessFields, emptyAccess, joinLines, splitLines } from '../../app/access';
+import { useDomains } from '../../app/domains';
 import { useToast } from '../../app/toast';
 import { Loading } from '../../components/Loading';
 import { Notice } from '../../components/Notice';
@@ -28,6 +29,7 @@ export function TunnelRouteEditPage() {
   const navigate = useNavigate();
   const notify = useToast();
   const [params] = useSearchParams();
+  const { selected, select, refresh } = useDomains();
 
   const [route, setRoute] = useState<TunnelRouteInput | null>(null);
   const [idps, setIdps] = useState<IdentityProvider[]>([]);
@@ -44,6 +46,8 @@ export function TunnelRouteEditPage() {
         if (routeId) {
           const existing = await api.tunnel.route(routeId);
           initial = { ...existing, access: { ...existing.access } };
+          // Opened from a link: the screens around it follow the route's own domain.
+          if (live && existing.zoneId) select(existing.zoneId);
         } else {
           // New hostnames start protected: identity mode allowing the owner email.
           initial = { ...blankRoute(), domainName: params.get('domain') ?? '', access: await api.tunnel.defaults() };
@@ -62,7 +66,7 @@ export function TunnelRouteEditPage() {
       }
     })();
     return () => { live = false; };
-  }, [routeId, params, navigate, notify]);
+  }, [routeId, params, navigate, notify, select]);
 
   if (!route) return <Loading />;
 
@@ -78,6 +82,9 @@ export function TunnelRouteEditPage() {
     try {
       const result = routeId ? await api.tunnel.updateRoute(routeId, route) : await api.tunnel.createRoute(route);
       notify(`Route for ${result.route.domainName} saved and pushed to Cloudflare`, 'success');
+      // The hostname decides the domain, so go back to the list the route is in.
+      if (result.route.zoneId) select(result.route.zoneId);
+      void refresh();
       // A minted secret exists only in this result: show it before leaving the page.
       if (result.newServiceToken) setMinted(result.newServiceToken);
       else navigate('/tunnel-routes');
@@ -97,8 +104,8 @@ export function TunnelRouteEditPage() {
         <Card>
           <div className="sz-stack">
             <h2>Public hostname</h2>
-            <Input label="Hostname" placeholder="app.yourdomain.com" value={route.domainName} disabled={busy}
-              hint="Must be in the zone chosen during tunnel setup. A proxied CNAME is created automatically."
+            <Input label="Hostname" placeholder={`app.${selected?.name ?? 'yourdomain.com'}`} value={route.domainName} disabled={busy}
+              hint={`Must be in ${selected?.name ?? 'a domain with a tunnel'}. A proxied CNAME is created automatically.`}
               onChange={(e) => set({ domainName: e.target.value })} />
             <Textarea label="Notes (optional)" rows={2} value={route.notes ?? ''} disabled={busy}
               onChange={(e) => set({ notes: e.target.value })} />

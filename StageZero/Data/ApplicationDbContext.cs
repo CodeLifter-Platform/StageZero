@@ -88,6 +88,7 @@ public class ApplicationDbContext : BasicAuthDbContext
         {
             entity.HasKey(e => e.Id);
             entity.Property(e => e.DomainName).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.CloudflareZoneId).HasMaxLength(100);
             entity.Property(e => e.ForwardScheme).HasMaxLength(10).IsRequired();
             entity.Property(e => e.ForwardHost).HasMaxLength(255).IsRequired();
             entity.Property(e => e.Notes).HasMaxLength(500);
@@ -128,7 +129,7 @@ public class ApplicationDbContext : BasicAuthDbContext
             entity.Navigation(e => e.Access).IsRequired();
         });
 
-        // Configure TunnelConfig entity (single row)
+        // Configure TunnelConfig entity (one row per domain)
         builder.Entity<TunnelConfig>(entity =>
         {
             entity.HasKey(e => e.Id);
@@ -136,6 +137,7 @@ public class ApplicationDbContext : BasicAuthDbContext
             entity.Property(e => e.CloudflareZoneName).HasMaxLength(255);
             entity.Property(e => e.TunnelId).HasMaxLength(100);
             entity.Property(e => e.TunnelName).HasMaxLength(255);
+            entity.HasIndex(e => e.CloudflareZoneId).IsUnique();
             entity.Ignore(e => e.IsConfigured);
         });
 

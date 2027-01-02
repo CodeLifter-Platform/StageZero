@@ -65,6 +65,17 @@ export interface DnsRecordInput {
   content?: string | null;
 }
 
+/** A Cloudflare zone StageZero manages: one with a DNS provider, a tunnel, or both. */
+export interface ManagedDomain {
+  zoneId: string;
+  name: string;
+  managesDns: boolean;
+  dnsUpdatesEnabled: boolean;
+  recordCount: number;
+  tunnelName: string | null;
+  routeCount: number;
+}
+
 export interface CloudflareZone { id: string; name: string }
 
 export interface CloudflareDnsRecord { id: string; name: string; type: string; content: string }
@@ -78,11 +89,11 @@ export interface TunnelConfig {
   tunnelName: string | null;
 }
 
-export interface TunnelInfo { id: string; name: string; isRemotelyManaged: boolean; status: string | null }
+export interface TunnelInfo { id: string; name: string; isRemotelyManaged: boolean; status: string | null; /** Domains already on it. */ usedBy: string[] }
 
 export interface AccountResult { zones: CloudflareZone[]; tunnels: TunnelInfo[] }
 
-export interface SetupView { config: TunnelConfig; connectorToken: string; wasLocallyManaged: boolean }
+export interface SetupView { config: TunnelConfig; connectorToken: string; wasLocallyManaged: boolean; /** Other domains on the same tunnel. */ sharedWith: string[] }
 
 export interface RouteAccess {
   mode: AccessMode;
@@ -101,6 +112,8 @@ export interface RouteAccess {
 export interface TunnelRoute {
   id: number;
   domainName: string;
+  /** The domain it belongs to; null for one saved before its domain had a tunnel. */
+  zoneId: string | null;
   forwardScheme: string;
   forwardHost: string;
   forwardPort: number;

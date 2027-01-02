@@ -18,13 +18,18 @@ namespace StageZero.Services.Tunnel;
 public interface ITunnelSyncService
 {
     /// <summary>
-    /// The saved tunnel with the Settings page's token decrypted and its account, or null if
-    /// setup has not run or no usable token with an account is saved.
+    /// A domain's tunnel with the Settings page's token decrypted and its account, or null if
+    /// setup has not run for that domain or no usable token with an account is saved. With no
+    /// domain named, the first one set up: enough for what is the account's and not a domain's,
+    /// such as identity providers and service tokens.
     /// </summary>
-    Task<ResolvedTunnelConfig?> GetResolvedConfigAsync();
+    Task<ResolvedTunnelConfig?> GetResolvedConfigAsync(string? zoneId = null);
 
-    /// <summary>Pushes all enabled routes as the tunnel's ingress rules.</summary>
-    Task SyncAllRoutesAsync();
+    /// <summary>
+    /// Pushes the ingress rules of the domain's tunnel: the enabled routes of every domain
+    /// that publishes through it, since Cloudflare replaces the whole set on each push.
+    /// </summary>
+    Task SyncDomainAsync(string? zoneId);
 
     /// <summary>
     /// Syncs ingress, ensures the hostname's CNAME points at the tunnel, and provisions
@@ -106,10 +111,12 @@ public class TunnelSyncService : ITunnelSyncService
         _accessProvisioning = accessProvisioning;
     }
 
-    public async Task<ResolvedTunnelConfig?> GetResolvedConfigAsync()
+    public async Task<ResolvedTunnelConfig?> GetResolvedConfigAsync(string? zoneId = null)
     {
-        var config = await _configReader.GetAsync();
-        if (config is null || !config.IsConfigured)
+        var config = zoneId is null
+            ? (await _configReader.GetAllAsync()).FirstOrDefault()
+            : await _configReader.GetByZoneAsync(zoneId);
+        if (config is null)
         {
             return null;
         }
@@ -131,15 +138,15 @@ public class TunnelSyncService : ITunnelSyncService
         };
     }
 
-    public async Task SyncAllRoutesAsync()
+    public async Task SyncDomainAsync(string? zoneId)
     {
-        var config = await RequireConfigAsync();
+        var config = await RequireConfigAsync(zoneId);
         await PushIngressAsync(config);
     }
 
     public async Task<RouteSyncResult> SyncRouteAsync(TunnelRoute route)
     {
-        var config = await RequireConfigAsync();
+        var config = await RequireConfigAsync(route.CloudflareZoneId);
 
         // Ingress first: if the CNAME resolved before the rule existed, requests
         // would hit the catch-all 404 until the next sync.
@@ -218,7 +225,7 @@ public class TunnelSyncService : ITunnelSyncService
 
     public async Task<AccessTeardownResult> RemoveRouteAsync(TunnelRoute route)
     {
-        var config = await RequireConfigAsync();
+        var config = await RequireConfigAsync(route.CloudflareZoneId);
 
         // Take the hostname down first. Access teardown reports problems rather than
         // throwing, so the ordering means a cleanup failure can never leave a hostname
@@ -235,17 +242,26 @@ public class TunnelSyncService : ITunnelSyncService
 
     private async Task PushIngressAsync(ResolvedTunnelConfig config)
     {
-        var enabled = await _routeReader.GetEnabledAsync();
+        // Domains can share a tunnel, and a push replaces every rule on it: leaving one
+        // domain's routes out would take that domain down.
+        var domains = (await _configReader.GetAllAsync())
+            .Where(c => c.TunnelId == config.TunnelId)
+            .Select(c => c.CloudflareZoneId)
+            .ToHashSet();
+        var enabled = (await _routeReader.GetEnabledAsync())
+            .Where(r => r.CloudflareZoneId is not null && domains.Contains(r.CloudflareZoneId))
+            .ToList();
         await _tunnelService.SyncIngressAsync(config.ApiToken, config.AccountId, config.TunnelId, enabled);
     }
 
-    private async Task<ResolvedTunnelConfig> RequireConfigAsync()
+    private async Task<ResolvedTunnelConfig> RequireConfigAsync(string? zoneId)
     {
-        var config = await GetResolvedConfigAsync();
+        // A route no domain has claimed has no tunnel, whatever other domains have.
+        var config = zoneId is null ? null : await GetResolvedConfigAsync(zoneId);
         if (config is null)
         {
             throw new TunnelNotConfiguredException(
-                "Cloudflare Tunnel is not configured. Save a Cloudflare API token on the Settings page, "
+                "Cloudflare Tunnel is not configured for this domain. Save a Cloudflare API token on the Settings page, "
                 + "then complete Tunnel Setup.");
         }
 

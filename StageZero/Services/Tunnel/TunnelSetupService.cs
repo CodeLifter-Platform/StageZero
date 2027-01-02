@@ -11,13 +11,17 @@ namespace StageZero.Services.Tunnel;
 // ═══════════════════════════════════════════════════════════════
 
 /// <summary>
-/// The tunnel setup wizard: list what the account holds, pick a zone, create or adopt a tunnel,
-/// and hand back the connector token for the host install. Every call uses the token and account
+/// The tunnel setup wizard, one domain at a time: list what the account holds, create a tunnel
+/// for the domain or adopt one (which may be another domain's, and is then shared), and hand back the connector token for the host install. Every call uses the token and account
 /// saved on the Settings page; none takes credentials from the caller.
 /// </summary>
 public interface ITunnelSetupService
 {
-    Task<TunnelConfig?> GetSavedConfigAsync();
+    /// <summary>The domain's tunnel; with no domain named, the first one set up.</summary>
+    Task<TunnelConfig?> GetSavedConfigAsync(string? zoneId = null);
+
+    /// <summary>Every domain that has a tunnel.</summary>
+    Task<List<TunnelConfig>> GetAllConfigsAsync();
 
     /// <summary>Lists the zones and tunnels the saved token can see.</summary>
     Task<(List<CloudflareZone> Zones, List<TunnelInfo> Tunnels)> LoadAccountAsync();
@@ -30,10 +34,14 @@ public interface ITunnelSetupService
     /// </summary>
     Task<TunnelSetupResult> AdoptTunnelAsync(string zoneId, string tunnelId);
 
-    /// <summary>Re-fetches the connector token for the saved tunnel.</summary>
-    Task<string> GetConnectorTokenAsync();
+    /// <summary>Re-fetches the connector token for the domain's tunnel.</summary>
+    Task<string> GetConnectorTokenAsync(string? zoneId = null);
 
-    Task ClearConfigurationAsync();
+    /// <summary>
+    /// Forgets the domain's tunnel. Refused while the domain has enabled routes on a tunnel
+    /// other domains use: their next change would drop those routes from it.
+    /// </summary>
+    Task ClearConfigurationAsync(string? zoneId = null);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -41,7 +49,9 @@ public interface ITunnelSetupService
 // ═══════════════════════════════════════════════════════════════
 
 /// <param name="WasLocallyManaged">The adopted tunnel used a local config.yml, which must now be retired on the host.</param>
-public sealed record TunnelSetupResult(TunnelConfig Config, string ConnectorToken, bool WasLocallyManaged);
+/// <param name="SharedWith">The other domains already publishing through this tunnel, whose connector serves this one too.</param>
+public sealed record TunnelSetupResult(
+    TunnelConfig Config, string ConnectorToken, bool WasLocallyManaged, IReadOnlyList<string> SharedWith);
 
 // ═══════════════════════════════════════════════════════════════
 // IMPLEMENTATION
@@ -53,6 +63,7 @@ public class TunnelSetupService : ITunnelSetupService
     private readonly ITunnelConfigReader _configReader;
     private readonly ITunnelConfigWriter _configWriter;
     private readonly ITunnelRouteReader _routeReader;
+    private readonly ITunnelRouteWriter _routeWriter;
     private readonly ICloudflareService _cloudflareService;
     private readonly ICloudflareTunnelService _tunnelService;
     private readonly ICloudflareCredentialService _credentials;
@@ -63,6 +74,7 @@ public class TunnelSetupService : ITunnelSetupService
         ITunnelConfigReader configReader,
         ITunnelConfigWriter configWriter,
         ITunnelRouteReader routeReader,
+        ITunnelRouteWriter routeWriter,
         ICloudflareService cloudflareService,
         ICloudflareTunnelService tunnelService,
         ICloudflareCredentialService credentials,
@@ -72,13 +84,19 @@ public class TunnelSetupService : ITunnelSetupService
         _configReader = configReader;
         _configWriter = configWriter;
         _routeReader = routeReader;
+        _routeWriter = routeWriter;
         _cloudflareService = cloudflareService;
         _tunnelService = tunnelService;
         _credentials = credentials;
         _syncService = syncService;
     }
 
-    public Task<TunnelConfig?> GetSavedConfigAsync() => _configReader.GetAsync();
+    public async Task<TunnelConfig?> GetSavedConfigAsync(string? zoneId = null) =>
+        string.IsNullOrWhiteSpace(zoneId)
+            ? (await _configReader.GetAllAsync()).FirstOrDefault()
+            : await _configReader.GetByZoneAsync(zoneId);
+
+    public Task<List<TunnelConfig>> GetAllConfigsAsync() => _configReader.GetAllAsync();
 
     public async Task<(List<CloudflareZone> Zones, List<TunnelInfo> Tunnels)> LoadAccountAsync()
     {
@@ -114,6 +132,7 @@ public class TunnelSetupService : ITunnelSetupService
         tunnelName = tunnelName?.Trim() ?? string.Empty;
         if (tunnelName.Length == 0) throw new UserFacingException("Tunnel name is required.");
         var zone = await RequireZoneAsync(apiToken, zoneId);
+        await RequireFreeToLeaveTunnelAsync(zone.Id, nextTunnelId: null);
 
         try
         {
@@ -131,6 +150,7 @@ public class TunnelSetupService : ITunnelSetupService
     {
         var (apiToken, accountId) = await RequireCredentialsAsync();
         var zone = await RequireZoneAsync(apiToken, zoneId);
+        await RequireFreeToLeaveTunnelAsync(zone.Id, nextTunnelId: tunnelId);
 
         try
         {
@@ -155,9 +175,10 @@ public class TunnelSetupService : ITunnelSetupService
         }
     }
 
-    public async Task<string> GetConnectorTokenAsync()
+    public async Task<string> GetConnectorTokenAsync(string? zoneId = null)
     {
-        var config = await _syncService.GetResolvedConfigAsync()
+        var domain = await RequireDomainAsync(zoneId);
+        var config = (domain is null ? null : await _syncService.GetResolvedConfigAsync(domain.CloudflareZoneId))
                      ?? throw UserFacingException.Conflict("No usable tunnel configuration is saved. Run setup again.");
         try
         {
@@ -170,11 +191,52 @@ public class TunnelSetupService : ITunnelSetupService
         }
     }
 
-    public async Task ClearConfigurationAsync()
+    public async Task ClearConfigurationAsync(string? zoneId = null)
     {
-        _logger.LogWarning("Clearing saved Cloudflare Tunnel configuration");
-        await _configWriter.DeleteAsync();
+        var domain = await RequireDomainAsync(zoneId);
+        if (domain is null) return;
+        await RequireFreeToLeaveTunnelAsync(domain.CloudflareZoneId!, nextTunnelId: null);
+
+        _logger.LogWarning("Clearing the saved Cloudflare Tunnel configuration for {ZoneName}", domain.CloudflareZoneName);
+        await _configWriter.DeleteAsync(domain.CloudflareZoneId!);
     }
+
+    /// <summary>
+    /// The named domain's tunnel. Naming none is fine while only one domain has a tunnel, and
+    /// refused once it would be a guess. Null when there is nothing saved.
+    /// </summary>
+    private async Task<TunnelConfig?> RequireDomainAsync(string? zoneId)
+    {
+        if (!string.IsNullOrWhiteSpace(zoneId)) return await _configReader.GetByZoneAsync(zoneId);
+
+        var all = await _configReader.GetAllAsync();
+        return all.Count > 1 ? throw new UserFacingException("Choose a domain.") : all.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// A domain on a shared tunnel can't drop off it while it has enabled routes: the next push
+    /// for any domain still on the tunnel would leave those hostnames out, and they would go
+    /// down later with nothing said. A tunnel of its own keeps serving, so it may be left.
+    /// </summary>
+    private async Task RequireFreeToLeaveTunnelAsync(string zoneId, string? nextTunnelId)
+    {
+        var all = await _configReader.GetAllAsync();
+        var current = all.FirstOrDefault(c => c.CloudflareZoneId == zoneId);
+        if (current is null || current.TunnelId == nextTunnelId) return;
+
+        var sharing = SharingWith(all, current.TunnelId!, zoneId);
+        if (sharing.Count == 0) return;
+        if (!(await _routeReader.GetEnabledAsync()).Any(r => r.CloudflareZoneId == zoneId)) return;
+
+        throw UserFacingException.Conflict(
+            $"{current.CloudflareZoneName} shares the tunnel {current.TunnelName} with {string.Join(", ", sharing)}. "
+            + "Disable or delete its tunnel routes first, so none goes offline unnoticed.");
+    }
+
+    private static List<string> SharingWith(IEnumerable<TunnelConfig> all, string tunnelId, string zoneId) =>
+        all.Where(c => c.TunnelId == tunnelId && c.CloudflareZoneId != zoneId)
+            .Select(c => c.CloudflareZoneName ?? c.CloudflareZoneId!)
+            .ToList();
 
     private async Task<(string ApiToken, string AccountId)> RequireCredentialsAsync()
     {
@@ -213,17 +275,29 @@ public class TunnelSetupService : ITunnelSetupService
 
         var connectorToken = await _tunnelService.GetConnectorTokenAsync(apiToken, accountId, tunnel.Id);
 
+        // Routes saved before their domain had a tunnel belong to it from now on, unless a
+        // more specific domain with a tunnel has the better claim.
+        var domains = await _configReader.GetAllAsync();
+        var routes = await _routeReader.GetAllAsync();
+        foreach (var route in routes.Where(r => r.CloudflareZoneId is null))
+        {
+            var owner = DomainNames.MostSpecific(route.DomainName, domains, d => d.CloudflareZoneName);
+            if (owner?.CloudflareZoneId != zone.Id) continue;
+            route.CloudflareZoneId = zone.Id;
+            await _routeWriter.UpdateAsync(route);
+        }
+
         // Publish existing routes to the newly connected tunnel. Skipped when there are none:
         // an empty push writes a catch-all-only config, which would take down an adopted
         // tunnel before the user has re-created its routes.
-        var routes = await _routeReader.GetAllAsync();
-        if (routes.Count > 0)
+        var onThisTunnel = domains.Where(d => d.TunnelId == tunnel.Id).Select(d => d.CloudflareZoneId).ToHashSet();
+        if (routes.Any(r => r.CloudflareZoneId is not null && onThisTunnel.Contains(r.CloudflareZoneId)))
         {
-            await _syncService.SyncAllRoutesAsync();
+            await _syncService.SyncDomainAsync(zone.Id);
         }
 
         _logger.LogInformation("Tunnel {TunnelName} ({TunnelId}) configured for zone {ZoneName}",
             tunnel.Name, tunnel.Id, zone.Name);
-        return new TunnelSetupResult(saved, connectorToken, wasLocal);
+        return new TunnelSetupResult(saved, connectorToken, wasLocal, SharingWith(domains, tunnel.Id, zone.Id));
     }
 }

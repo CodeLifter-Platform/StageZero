@@ -16,14 +16,17 @@ public static class TunnelEndpoints
         var tunnel = api.MapGroup("/tunnel").RequireAuthorization(Session.OperatorPolicy).WithUserFacingErrors();
 
         // ── setup ──
-        tunnel.MapGet("/config", async (ITunnelSetupService setup) =>
-            new ConfigResponse(ConfigView.From(await setup.GetSavedConfigAsync())));
+        // Each call is about one domain, named by its zone. Leaving it out works while only one
+        // domain has a tunnel.
+        tunnel.MapGet("/config", async (string? zoneId, ITunnelSetupService setup) =>
+            new ConfigResponse(ConfigView.From(await setup.GetSavedConfigAsync(zoneId))));
 
         // The account and token are the Settings page's; nothing here takes credentials.
         tunnel.MapGet("/account", async (ITunnelSetupService setup) =>
         {
             var (zones, tunnels) = await setup.LoadAccountAsync();
-            return new AccountResponse(zones, tunnels.Select(TunnelView.From).ToList());
+            var configs = await setup.GetAllConfigsAsync();
+            return new AccountResponse(zones, tunnels.Select(t => TunnelView.From(t, configs)).ToList());
         });
 
         tunnel.MapPost("/create", async (CreateRequest request, ITunnelSetupService setup) =>
@@ -32,22 +35,22 @@ public static class TunnelEndpoints
         tunnel.MapPost("/adopt", async (AdoptRequest request, ITunnelSetupService setup) =>
             SetupView.From(await setup.AdoptTunnelAsync(request.ZoneId ?? string.Empty, request.TunnelId ?? string.Empty)));
 
-        tunnel.MapPost("/connector-token", async (ITunnelSetupService setup) =>
-            new ConnectorTokenResponse(await setup.GetConnectorTokenAsync()));
+        tunnel.MapPost("/connector-token", async (string? zoneId, ITunnelSetupService setup) =>
+            new ConnectorTokenResponse(await setup.GetConnectorTokenAsync(zoneId)));
 
-        tunnel.MapDelete("/config", async (ITunnelSetupService setup) =>
+        tunnel.MapDelete("/config", async (string? zoneId, ITunnelSetupService setup) =>
         {
-            await setup.ClearConfigurationAsync();
+            await setup.ClearConfigurationAsync(zoneId);
             return Results.NoContent();
         });
 
         // ── routes ──
         var routes = tunnel.MapGroup("/routes");
 
-        routes.MapGet("/", async (ITunnelRouteService service) =>
+        routes.MapGet("/", async (string? zoneId, ITunnelRouteService service) =>
         {
-            var config = await service.GetTunnelAsync();
-            var all = await service.GetRoutesAsync();
+            var config = await service.GetTunnelAsync(zoneId);
+            var all = await service.GetRoutesAsync(zoneId);
             return new RoutesResponse(config is not null, config?.TunnelName, config?.ZoneName,
                 all.Select(RouteView.From).ToList());
         });
@@ -108,16 +111,21 @@ public static class TunnelEndpoints
             : new(c.CloudflareZoneId, c.CloudflareZoneName, c.TunnelId, c.TunnelName);
     }
 
-    public sealed record TunnelView(string Id, string Name, bool IsRemotelyManaged, string? Status)
+    /// <param name="UsedBy">The domains StageZero already publishes through this tunnel.</param>
+    public sealed record TunnelView(string Id, string Name, bool IsRemotelyManaged, string? Status, IReadOnlyList<string> UsedBy)
     {
-        public static TunnelView From(TunnelInfo t) => new(t.Id, t.Name, t.IsRemotelyManaged, t.Status);
+        public static TunnelView From(TunnelInfo t, IEnumerable<TunnelConfig> configs) => new(
+            t.Id, t.Name, t.IsRemotelyManaged, t.Status,
+            configs.Where(c => c.TunnelId == t.Id).Select(c => c.CloudflareZoneName ?? c.CloudflareZoneId!).ToList());
     }
 
     public sealed record AccountResponse(IReadOnlyList<Services.Dns.CloudflareZone> Zones, IReadOnlyList<TunnelView> Tunnels);
 
-    public sealed record SetupView(ConfigView Config, string ConnectorToken, bool WasLocallyManaged)
+    public sealed record SetupView(
+        ConfigView Config, string ConnectorToken, bool WasLocallyManaged, IReadOnlyList<string> SharedWith)
     {
-        public static SetupView From(TunnelSetupResult r) => new(ConfigView.From(r.Config)!, r.ConnectorToken, r.WasLocallyManaged);
+        public static SetupView From(TunnelSetupResult r) =>
+            new(ConfigView.From(r.Config)!, r.ConnectorToken, r.WasLocallyManaged, r.SharedWith);
     }
 
     public sealed record ConnectorTokenResponse(string ConnectorToken);
@@ -125,11 +133,11 @@ public static class TunnelEndpoints
     public sealed record RoutesResponse(bool IsConfigured, string? TunnelName, string? ZoneName, IReadOnlyList<RouteView> Routes);
 
     public sealed record RouteView(
-        int Id, string DomainName, string ForwardScheme, string ForwardHost, int ForwardPort, string ForwardUrl,
+        int Id, string DomainName, string? ZoneId, string ForwardScheme, string ForwardHost, int ForwardPort, string ForwardUrl,
         bool IsEnabled, string? Notes, AccessView Access, DateTime CreatedAt, DateTime UpdatedAt)
     {
         public static RouteView From(TunnelRoute r) => new(
-            r.Id, r.DomainName, r.ForwardScheme, r.ForwardHost, r.ForwardPort, r.ForwardUrl,
+            r.Id, r.DomainName, r.CloudflareZoneId, r.ForwardScheme, r.ForwardHost, r.ForwardPort, r.ForwardUrl,
             r.IsEnabled, r.Notes, AccessView.From(r.Access), r.CreatedAt, r.UpdatedAt);
     }
 

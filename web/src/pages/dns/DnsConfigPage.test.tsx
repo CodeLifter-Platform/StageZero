@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { CloudflareCredential, DnsProvider } from '../../api/types';
+import type { DnsProvider, ManagedDomain } from '../../api/types';
 import { NAV } from '../../app/Shell';
 import { server } from '../../test/server';
 import { owner, renderApp, sessionInfo } from '../../test/render';
@@ -12,77 +12,57 @@ const home: DnsProvider = {
   createdAt: '2026-10-01T00:00:00Z', lastUsedAt: null, records: [],
 };
 
-function rowOf(cell: HTMLElement): HTMLElement {
-  const row = cell.closest('tr');
-  if (!row) throw new Error('not in a table row');
-  return row;
-}
+const domain = (zoneId: string, name: string, over: Partial<ManagedDomain> = {}): ManagedDomain => ({
+  zoneId, name, managesDns: true, dnsUpdatesEnabled: true, recordCount: 0, tunnelName: null, routeCount: 0, ...over,
+});
 
-function credential(isConfigured: boolean): CloudflareCredential {
-  return {
-    status: {
-      isConfigured, isReadable: isConfigured, accountId: null, accountName: null, tokenId: null,
-      expiresOn: null, verifiedAt: null, updatedAt: null,
-    },
-    required: [],
-    checks: null,
-  };
-}
-
-function signedIn(providers: DnsProvider[], hasToken = true) {
+function signedIn(providers: DnsProvider[], domains = [domain('z-home', 'home.example')]) {
   server.use(
     http.get('/api/auth/session', () => HttpResponse.json(sessionInfo({ user: owner }))),
     http.get('/api/ip/current', () => HttpResponse.json({ ipAddress: null, lastChecked: null })),
     http.get('/api/dns/providers', () => HttpResponse.json(providers)),
-    http.get('/api/settings/cloudflare', () => HttpResponse.json(credential(hasToken))),
-    http.get('/api/settings/email-updates', () => HttpResponse.json({ enabled: false, email: null, choices: [] })),
-    http.get('/api/settings/database', () => HttpResponse.json(
-      { provider: 'sqlite', source: 'default', description: 'SQLite /app-data/stagezero.db', canSwitch: true })),
-    http.get('/api/dns/zones', () => HttpResponse.json([
-      { id: 'z-home', name: 'home.example' },
-      { id: 'z-lab', name: 'lab.example' },
-    ])),
+    http.get('/api/domains', () => HttpResponse.json(domains)),
   );
 }
 
-describe('the DNS add-a-zone card', () => {
-  it('lists the saved token\'s zones, marks the added ones, and adds a zone without sending a token', async () => {
-    const providers = [home];
-    signedIn(providers);
-    let added: Record<string, unknown> | undefined;
-    server.use(http.post('/api/dns/providers', async ({ request }) => {
-      added = await request.json() as Record<string, unknown>;
-      const lab = { ...home, id: 2, name: 'lab.example', zoneId: 'z-lab' };
-      providers.push(lab);
-      return HttpResponse.json(lab);
+describe('DNS for the selected domain', () => {
+  const lab: DnsProvider = { ...home, id: 2, name: 'lab.example', zoneId: 'z-lab' };
+
+  it('shows only that domain, and follows the picker', async () => {
+    signedIn([home, lab], [domain('z-home', 'home.example'), domain('z-lab', 'lab.example')]);
+    renderApp('/dns-config');
+
+    expect(await screen.findByRole('table', { name: 'DNS records for home.example' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'DNS records for lab.example' })).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Domain' }), 'lab.example');
+    expect(screen.getByRole('table', { name: 'DNS records for lab.example' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'DNS records for home.example' })).not.toBeInTheDocument();
+  });
+
+  it('offers to start DNS for a domain that only has a tunnel', async () => {
+    const providers: DnsProvider[] = [];
+    signedIn(providers, [domain('z-home', 'home.example', { managesDns: false, tunnelName: 't' })]);
+    let sent: unknown;
+    server.use(http.post('/api/domains', async ({ request }) => {
+      sent = await request.json();
+      providers.push(home);
+      return HttpResponse.json(domain('z-home', 'home.example'));
     }));
     renderApp('/dns-config');
 
-    const user = userEvent.setup();
-    expect(screen.queryByLabelText(/API token/)).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Load zones' }));
-
-    const zones = await screen.findByRole('table', { name: 'Zones this token can manage' });
-    const homeRow = rowOf(within(zones).getByText('home.example'));
-    expect(within(homeRow).getByText('Added')).toBeInTheDocument();
-
-    const labRow = rowOf(within(zones).getByText('lab.example'));
-    await user.click(within(labRow).getByRole('button', { name: 'Add provider' }));
-
-    await waitFor(() => expect(added).toEqual({ name: 'lab.example', zoneId: 'z-lab', isActive: true }));
-    expect(await within(labRow).findByText('Added')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage its DNS' }));
+    expect(await screen.findByRole('table', { name: 'DNS records for home.example' })).toBeInTheDocument();
+    expect(sent).toEqual({ zoneId: 'z-home' });
   });
 
-  it('sends the person to Settings when no token is saved', async () => {
-    signedIn([], false);
+  it('points to Domains when there are none', async () => {
+    signedIn([], []);
+    server.use(http.get('/api/settings/cloudflare', () => HttpResponse.json({ title: 'Not here.' }, { status: 404 })));
     renderApp('/dns-config');
 
-    const user = userEvent.setup();
-    expect(await screen.findByText('No Cloudflare API token saved')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Load zones' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open Settings' }));
-
-    expect(screen.getByTestId('location').textContent).toBe('/settings');
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to Domains' }));
+    expect(screen.getByTestId('location').textContent).toBe('/domains');
   });
 });
 

@@ -19,6 +19,7 @@ using StageZero.Services.Database;
 using StageZero.Services.Database.Docker;
 using StageZero.Services.CodeLifter;
 using StageZero.Services.Dns;
+using StageZero.Services.Domains;
 using StageZero.Services.Feedback;
 using StageZero.Services.Auth;
 using StageZero.Services.Health;
@@ -262,6 +263,7 @@ try
     builder.Services.AddScoped<ITunnelSetupService, TunnelSetupService>();
     builder.Services.AddScoped<ITunnelRouteService, TunnelRouteService>();
     builder.Services.AddScoped<IDnsConfigService, DnsConfigService>();
+    builder.Services.AddScoped<IDomainService, DomainService>();
 
     // ═══════════════════════════════════════════════════════════════
     // CLOUDFLARE ACCESS SERVICES
@@ -345,6 +347,7 @@ try
     var api = app.MapGroup(ApiPipeline.Prefix);
     api.MapAuthEndpoints();
     api.MapIpEndpoints();
+    api.MapDomainEndpoints();
     api.MapDnsEndpoints();
     api.MapTunnelEndpoints();
     api.MapStorageEndpoints();

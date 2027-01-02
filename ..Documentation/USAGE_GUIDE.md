@@ -143,9 +143,9 @@ tunnel and Access settings are untouched.
 
 Signed in, every page has:
 
-- **The sidebar**: Home, IP Monitor, DNS Configuration, Tunnel Setup, Tunnel Routes.
+- **The sidebar**: Home, IP Monitor, Domains, DNS Configuration, Tunnel Setup, Tunnel Routes.
   Its collapse button shrinks it to an icon rail; the choice is remembered in this browser.
-- **The top bar**: the current public IP (it updates live when it changes), the theme
+- **The top bar**: the selected domain, once there is one (below), the current public IP (it updates live when it changes), the theme
   toggle, the signed-in email (click it for **Settings**) and **Sign out**.
 
 ### Settings: the Cloudflare API token
@@ -167,6 +167,19 @@ alike. Click your email in the top bar to open **Settings**, where it lives:
 
 The token is never shown again once saved. A token with only the two Zone rows runs dynamic
 DNS; the tunnel and Access need the Account rows.
+
+### Domains
+
+StageZero can manage any number of domains on the Cloudflare account your token belongs to. The
+picker in the top bar chooses which one **DNS Configuration**, **Tunnel Setup** and **Tunnel
+Routes** are about. The choice is remembered in this browser.
+
+**Domains** (`/domains`) lists them with their DNS records, tunnel and route count:
+
+- **Add a domain**: click **Load domains**, then **Add domain** next to the one you want. Only
+  domains in the token's *Zone Resources* are listed.
+- **Remove** (in the ⋮ menu) makes StageZero forget the domain. Nothing changes at Cloudflare.
+  Delete its tunnel routes first.
 
 ### Theme toggle
 
@@ -201,22 +214,16 @@ dashboard is put back on the next check.
   last checked, and how many checks confirmed it. The table grows when the IP changes, not
   every 3 minutes.
 
-### Add a DNS provider
+### Choose the domain
 
-A *provider* is one Cloudflare zone StageZero manages records in, reached with the token
-saved on [Settings](#settings-the-cloudflare-api-token).
+[Add the domain](#domains) and select it in the top bar, then open **DNS Configuration**
+(`/dns-config`). If the domain was set up for its tunnel only, click **Manage its DNS** there.
+Updates start on. To stage records without touching DNS yet, switch to **Updates disabled**
+before adding records.
 
-1. Save the token on Settings first. Until then, DNS Configuration points you there.
-2. Open **DNS Configuration** (`/dns-config`). In the **Add a zone** card, click
-   **Load zones**.
-3. StageZero lists every zone the token can reach. Click **Add provider** next to the zone
-   you want; the provider is named after the zone. Zones you already manage read *Added*.
-4. A new provider starts with updates on. To stage records without touching DNS yet,
-   switch it to **Updates disabled** on its card before adding records.
-
-Each provider card has a switch, **Updates enabled / Updates disabled**. Switched off, IP
+The domain's card has a switch, **Updates enabled / Updates disabled**. Switched off, IP
 monitoring continues and the records stay listed, but StageZero makes no DNS changes for
-that provider. Useful for testing, or for pausing updates during a migration.
+that domain. Useful for testing, or for pausing updates during a migration.
 
 ### Add records
 
@@ -257,11 +264,13 @@ migrating from a local `config.yml`, is [CLOUDFLARE_TUNNEL_SETUP.md](CLOUDFLARE_
 1. Save a token with the Account permissions on
    [Settings](#settings-the-cloudflare-api-token). Settings shows whether it has them.
 2. Open **Tunnel Setup** (`/tunnel-settings`). **1. Cloudflare account** shows the account
-   the token belongs to; click **Connect**. StageZero lists the zones and tunnels it can see.
-3. Under **2. Zone and tunnel**, pick the **Zone** your hostnames belong to. Then either:
+   the token belongs to; click **Connect**. StageZero lists the tunnels it can see.
+3. The next card is for the selected domain; on a fresh install, pick the **Domain** your hostnames belong to. Then either:
    - **Adopt** a tunnel already on the account. A tunnel marked *Local file* is switched to
      remotely-managed configuration. Adopting a tunnel that serves traffic interrupts it:
      StageZero becomes the source of truth for its routes, so re-create them here.
+   - **Share** the tunnel another of your domains uses. Nothing is interrupted and there is no
+     connector to install.
    - Or name a new one and click **Create tunnel**.
 4. **3. Install the connector** shows the **connector token** and the install commands for
    **macOS**, **Windows**, **Linux** and **Docker**, with the token filled in. Run them on
@@ -280,7 +289,7 @@ network (point routes at `http://stagezero:8080`, not `localhost`). A host servi
 more resilient choice.
 
 Afterwards, **Current configuration** at the top of Tunnel Setup shows the tunnel, its ID,
-the zone and the Account ID. **Show connector token** fetches the token again from
+the domain and the Account ID. **Show connector token** fetches the token again from
 Cloudflare when you need to reinstall the connector. **Disconnect** forgets the saved
 tunnel; the API token on Settings stays. The tunnel and its routes stay on Cloudflare, but
 StageZero stops managing them until you connect again.
@@ -289,15 +298,15 @@ StageZero stops managing them until you connect again.
 
 ## 7. Publish a hostname
 
-**Tunnel Routes** (`/tunnel-routes`) lists every published hostname, where it forwards,
+**Tunnel Routes** (`/tunnel-routes`) lists the selected domain's published hostnames, where each forwards,
 its Access mode (a red **Public** badge means no policy at all) and whether it is
 **Active**. A banner says which tunnel and zone StageZero is connected to, or warns that
 setup is not finished; routes cannot reach Cloudflare until it is.
 
 Click **Add route**. The form has four sections.
 
-**Public hostname.** For example `app.example.com`. It must be in the zone chosen in Tunnel
-Setup. StageZero creates a proxied CNAME for it automatically. **Notes** are for you.
+**Public hostname.** For example `app.example.com`. It must be in a domain that has a
+tunnel, and a saved route can't be renamed into another domain. StageZero creates a proxied CNAME for it automatically. **Notes** are for you.
 
 **Local service.** Where `cloudflared` forwards requests: **Scheme** (HTTP or HTTPS),
 **Forward host** (an IP, a hostname or a Docker container name) and **Forward port**. It is
